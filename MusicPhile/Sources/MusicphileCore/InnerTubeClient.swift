@@ -1,0 +1,204 @@
+import Foundation
+import os
+
+public struct ClientProfile: Sendable {
+    public let clientName: String
+    public let clientVersion: String
+    public let userAgent: String
+    public let hl: String
+    public let gl: String
+    public let clientNameNumeric: Int?
+    public let extraContext: [String: String]
+
+    public init(
+        clientName: String,
+        clientVersion: String,
+        userAgent: String,
+        hl: String = "es",
+        gl: String = "GT",
+        clientNameNumeric: Int? = nil,
+        extraContext: [String: String] = [:]
+    ) {
+        self.clientName = clientName
+        self.clientVersion = clientVersion
+        self.userAgent = userAgent
+        self.hl = hl
+        self.gl = gl
+        self.clientNameNumeric = clientNameNumeric
+        self.extraContext = extraContext
+    }
+
+    /// Perfil de búsqueda verificado contra music.youtube.com el 25/12/2026.
+    public static let webRemix = ClientProfile(
+        clientName: "WEB_REMIX",
+        clientVersion: "1.20261213.16.00",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+        hl: "es",
+        gl: "GT",
+        clientNameNumeric: 67
+    )
+
+    /// Perfil de player verificado contra music.youtube.com el 25/12/2026.
+    /// Devuelve URLs directas de audio/mp4 sin signatureCipher.
+    public static let iosProducer = ClientProfile(
+        clientName: "IOS_PRODUCER",
+        clientVersion: "0.147.945",
+        userAgent: "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+        hl: "es",
+        gl: "US",
+        clientNameNumeric: 92,
+        extraContext: [
+            "deviceMake": "Apple",
+            "deviceModel": "iPhone16,2",
+            "osName": "iPhone",
+            "osVersion": "18.3.2.22D82",
+            "userAgent": "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+        ]
+    )
+}
+
+public actor InnerTubeClient {
+    private static let logger = Logger(subsystem: "com.musicphile", category: "innertube")
+
+    private let session: URLSession
+    private let profile: ClientProfile
+    private let playerProfile: ClientProfile
+    private let debugLogging: Bool
+    private let base = URL(string: "https://music.youtube.com/youtubei/v1")!
+
+    public init(
+        profile: ClientProfile = .webRemix,
+        session: URLSession = .shared,
+        playerProfile: ClientProfile = .iosProducer,
+        debugLogging: Bool? = nil
+    ) {
+        self.profile = profile
+        self.session = session
+        self.playerProfile = playerProfile
+        #if DEBUG
+        self.debugLogging = debugLogging ?? true
+        #else
+        self.debugLogging = debugLogging ?? false
+        #endif
+    }
+
+    public func search(_ query: String) async throws -> (tracks: [Track], skipped: Int) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw InnerTubeError.noResults }
+
+        let json = try await post("search", body: ["query": trimmed], using: profile)
+        let result = SearchParser.tracks(from: json)
+        guard !result.tracks.isEmpty else {
+            throw InnerTubeError.noResults
+        }
+        return result
+    }
+
+    public func streamURL(for videoId: String) async throws -> URL {
+        let json = try await post("player", body: [
+            "videoId": videoId,
+            "contentCheckOk": true,
+            "racyCheckOk": true
+        ], using: playerProfile)
+        return try StreamSelector.bestAudioURL(from: json)
+    }
+
+    private func post(_ endpoint: String, body: [String: Any], using profile: ClientProfile) async throws -> [String: Any] {
+        var payload = body
+        var client: [String: Any] = [
+            "clientName": profile.clientName,
+            "clientVersion": profile.clientVersion,
+            "hl": profile.hl,
+            "gl": profile.gl
+        ]
+        for (key, value) in profile.extraContext {
+            client[key] = value
+        }
+        payload["context"] = ["client": client]
+
+        var request = URLRequest(url: base.appending(path: endpoint))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(profile.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
+        request.setValue("https://music.youtube.com/", forHTTPHeaderField: "Referer")
+        if let numericId = profile.clientNameNumeric {
+            request.setValue(String(numericId), forHTTPHeaderField: "X-Youtube-Client-Name")
+        }
+        request.setValue(profile.clientVersion, forHTTPHeaderField: "X-Youtube-Client-Version")
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw InnerTubeError.apiError("La respuesta no es HTTP.")
+        }
+
+        let status = http.statusCode
+        Self.logger.info("InnerTube POST /\(endpoint, privacy: .public) HTTP \(status, privacy: .public), \(data.count, privacy: .public) bytes")
+
+        guard (200..<300).contains(status) else {
+            if let apiMessage = Self.extractErrorMessage(from: data) {
+                Self.logger.error("InnerTube /\(endpoint, privacy: .public) HTTP \(status, privacy: .public): \(apiMessage, privacy: .public)")
+            }
+            throw InnerTubeError.http(status)
+        }
+
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            if debugLogging {
+                let prefix = Self.redactedPrefix(of: data, maxCharacters: 300)
+                Self.logger.error("InnerTube /\(endpoint, privacy: .public) respuesta no JSON; primeros 300 caracteres: \(prefix, privacy: .public)")
+            }
+            throw InnerTubeError.badJSON
+        }
+
+        if let error = json["error"] {
+            let message = Self.message(from: error)
+            Self.logger.error("InnerTube /\(endpoint, privacy: .public) error de API: \(message, privacy: .public)")
+            throw InnerTubeError.apiError(message)
+        }
+
+        if debugLogging {
+            Self.logger.debug("InnerTube /\(endpoint, privacy: .public) JSON válido de \(data.count, privacy: .public) bytes")
+        }
+
+        return json
+    }
+
+    private static func extractErrorMessage(from data: Data) -> String? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let error = json["error"] else {
+            return nil
+        }
+        return message(from: error)
+    }
+
+    private static func message(from error: Any) -> String {
+        if let text = error as? String {
+            return text
+        }
+        if let dictionary = error as? [String: Any] {
+            if let message = dictionary["message"] as? String, !message.isEmpty {
+                return message
+            }
+            if let errors = dictionary["errors"] as? [[String: Any]],
+               let first = errors.first,
+               let message = first["message"] as? String,
+               !message.isEmpty {
+                return message
+            }
+            return "Error sin mensaje"
+        }
+        return "Error desconocido"
+    }
+
+    private static func redactedPrefix(of data: Data, maxCharacters: Int) -> String {
+        let raw = String(decoding: data.prefix(maxCharacters * 4), as: UTF8.self)
+        let prefix = String(raw.prefix(maxCharacters))
+        let pattern = #"(?i)("(?:[^"]*(?:cookie|visitor|token|session|account|auth)[^"]*)"\s*:\s*)"[^"]*""#
+        if let regex = try? NSRegularExpression(pattern: pattern) {
+            let range = NSRange(prefix.startIndex..<prefix.endIndex, in: prefix)
+            return regex.stringByReplacingMatches(in: prefix, range: range, withTemplate: "$1\"[REDACTADO]\"")
+        }
+        return prefix
+    }
+}
