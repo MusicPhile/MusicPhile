@@ -34,3 +34,6 @@ secrets.json
 *.log
 search-debug.json
 player-debug.json
+.build/
+.swiftpm/
+.DS_Store
