@@ -5,7 +5,7 @@ struct SpikeView: View {
     let client: InnerTubeClient
     let playback: PlaybackService
 
-    @State private var query = "daft punk"
+    @State private var query = "Michael Jackson"
     @State private var results: [Track] = []
     @State private var errorText: String?
     @State private var diagnosticText: String?
@@ -37,13 +37,11 @@ struct SpikeView: View {
                     }
                 } label: {
                     HStack(spacing: 10) {
-                        AsyncImage(url: track.thumbnailURL) { image in
-                            image.resizable().scaledToFill()
-                        } placeholder: {
-                            Color.gray.opacity(0.2)
-                        }
-                        .frame(width: 44, height: 44)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        CachedImage(
+                            url: track.thumbnailURL,
+                            size: 44,
+                            cornerRadius: 6
+                        )
 
                         VStack(alignment: .leading) {
                             Text(track.title)
@@ -97,13 +95,11 @@ struct SpikeView: View {
                         Task { await playback.playEntry(entry) }
                     } label: {
                         HStack(spacing: 10) {
-                            AsyncImage(url: entry.track.thumbnailURL) { image in
-                                image.resizable().scaledToFill()
-                            } placeholder: {
-                                Color.gray.opacity(0.2)
-                            }
-                            .frame(width: 36, height: 36)
-                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                            CachedImage(
+                                url: entry.track.thumbnailURL,
+                                size: 36,
+                                cornerRadius: 5
+                            )
 
                             VStack(alignment: .leading) {
                                 Text(entry.track.title)

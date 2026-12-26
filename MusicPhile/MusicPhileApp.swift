@@ -18,6 +18,7 @@ struct MusicphileApp: App {
         playback.nowPlayingController = NowPlayingController(playback: playback)
         self.client = client
         _playback = State(initialValue: playback)
+        ImageLoader.scheduleStartupDiskCleanup()
     }
 
     var body: some Scene {
