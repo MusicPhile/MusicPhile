@@ -5,11 +5,34 @@ import Observation
 @Observable
 public final class PlaybackService {
     public private(set) var queue: PlaybackQueue
-    public private(set) var isPlaying = false
+    public private(set) var playbackState: PlaybackState = .idle
     public private(set) var status = "Listo"
+
+    public var nowPlayingController: NowPlayingController? {
+        didSet {
+            publishNowPlaying()
+        }
+    }
+
+    public var isPlaying: Bool {
+        playbackState == .playing
+    }
 
     public var nowPlaying: Track? {
         queue.currentEntry?.track
+    }
+
+    public var currentTime: TimeInterval {
+        let seconds = player.currentTime().seconds
+        return seconds.isFinite && seconds >= 0 ? seconds : 0
+    }
+
+    public var duration: TimeInterval {
+        if let itemSeconds = Self.seconds(from: player.currentItem?.duration ?? .invalid),
+           itemSeconds > 0 {
+            return itemSeconds
+        }
+        return trackDuration
     }
 
     private let client: InnerTubeClient
@@ -17,9 +40,11 @@ public final class PlaybackService {
     private var endTask: Task<Void, Never>?
     private var resolveTask: Task<URL, any Error>?
     private var radioTask: Task<Void, Never>?
+    private var durationTask: Task<Void, Never>?
     private var playGeneration = 0
     private var radioGeneration = 0
     private var radioSourceEntryID: UUID?
+    private var trackDuration: TimeInterval = 0
 
     public init(client: InnerTubeClient, queue: PlaybackQueue = PlaybackQueue()) {
         self.client = client
@@ -67,14 +92,50 @@ public final class PlaybackService {
         queue.addToQueue(track)
     }
 
-    public func togglePlayPause() {
-        if isPlaying {
-            player.pause()
-            isPlaying = false
-        } else if player.currentItem != nil {
+    public func play() {
+        switch playbackState {
+        case .playing:
+            return
+        case .paused:
             player.play()
-            isPlaying = true
+            playbackState = .playing
+            publishNowPlaying()
+        case .idle, .failed:
+            guard queue.currentEntry != nil else { return }
+            Task { [weak self] in
+                await self?.playCurrentEntry()
+            }
         }
+    }
+
+    public func pause() {
+        guard playbackState == .playing else { return }
+        player.pause()
+        playbackState = .paused
+        publishNowPlaying()
+    }
+
+    public func togglePlayPause() {
+        switch playbackState.toggled() {
+        case .paused:
+            pause()
+        case .playing:
+            play()
+        case .idle, .failed:
+            break
+        }
+    }
+
+    public func seek(to time: TimeInterval) {
+        guard time.isFinite,
+              queue.currentEntry != nil,
+              playbackState == .playing || playbackState == .paused else {
+            return
+        }
+        let maximum = duration
+        let clamped = maximum > 0 ? min(max(0, time), maximum) : max(0, time)
+        player.seek(to: CMTime(seconds: clamped, preferredTimescale: 600))
+        publishNowPlaying(position: clamped)
     }
 
     public func toggleShuffle() {
@@ -136,6 +197,9 @@ public final class PlaybackService {
         resolveTask?.cancel()
         endTask?.cancel()
         endTask = nil
+        durationTask?.cancel()
+        durationTask = nil
+        trackDuration = 0
 
         let client = self.client
         let trackID = entry.track.id
@@ -147,12 +211,17 @@ public final class PlaybackService {
             let url = try await task.value
             guard generation == playGeneration, queue.currentEntry?.id == entry.id else { return }
             resolveTask = nil
-            let item = AVPlayerItem(url: url)
+            let asset = AVURLAsset(url: url)
+            let item = AVPlayerItem(asset: asset)
+            let knownDuration = Self.seconds(from: item.duration) ?? 0
+            trackDuration = knownDuration
             player.replaceCurrentItem(with: item)
             player.play()
-            isPlaying = true
+            playbackState = .playing
             status = "Reproduciendo"
             observeEnd(of: item)
+            publishNowPlaying(position: 0, duration: knownDuration)
+            loadDuration(of: asset, for: entry.id)
             requestRadioIfNeeded()
         } catch {
             guard generation == playGeneration else { return }
@@ -160,8 +229,27 @@ public final class PlaybackService {
                 return
             }
             resolveTask = nil
-            isPlaying = false
+            playbackState = .failed
+            publishNowPlaying()
             status = "Error al resolver: \(error.localizedDescription)"
+        }
+    }
+
+    private func loadDuration(of asset: AVURLAsset, for entryID: UUID) {
+        durationTask?.cancel()
+        durationTask = Task { [weak self] in
+            guard let time = try? await asset.load(.duration),
+                  let seconds = Self.seconds(from: time) else {
+                return
+            }
+            guard !Task.isCancelled,
+                  let self,
+                  self.queue.currentEntry?.id == entryID,
+                  self.playbackState == .playing || self.playbackState == .paused else {
+                return
+            }
+            self.trackDuration = seconds
+            self.nowPlayingController?.updateDuration(seconds)
         }
     }
 
@@ -195,9 +283,13 @@ public final class PlaybackService {
         resolveTask = nil
         endTask?.cancel()
         endTask = nil
+        durationTask?.cancel()
+        durationTask = nil
         invalidateRadioRequest()
         player.pause()
-        isPlaying = false
+        trackDuration = 0
+        playbackState = .idle
+        publishNowPlaying()
         status = "Fin de la cola"
     }
 
@@ -205,8 +297,26 @@ public final class PlaybackService {
         guard queue.currentEntry != nil, player.currentItem != nil else { return }
         player.seek(to: .zero)
         player.play()
-        isPlaying = true
+        playbackState = .playing
         status = "Reproduciendo"
+        publishNowPlaying(position: 0)
+    }
+
+    private func publishNowPlaying(
+        position: TimeInterval? = nil,
+        duration: TimeInterval? = nil
+    ) {
+        nowPlayingController?.update(
+            state: playbackState,
+            position: position,
+            duration: duration
+        )
+    }
+
+    private static func seconds(from time: CMTime) -> TimeInterval? {
+        guard time.isValid else { return nil }
+        let seconds = time.seconds
+        return seconds.isFinite && seconds >= 0 ? seconds : nil
     }
 
     // MARK: - Radio / autoplay

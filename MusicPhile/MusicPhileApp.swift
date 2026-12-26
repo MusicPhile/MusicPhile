@@ -9,12 +9,15 @@ import MusicphileCore
 
 @main
 struct MusicphileApp: App {
-    private let client = InnerTubeClient()
+    private let client: InnerTubeClient
     @State private var playback: PlaybackService
 
     init() {
         let client = InnerTubeClient()
-        _playback = State(initialValue: PlaybackService(client: client))
+        let playback = PlaybackService(client: client)
+        playback.nowPlayingController = NowPlayingController(playback: playback)
+        self.client = client
+        _playback = State(initialValue: playback)
     }
 
     var body: some Scene {

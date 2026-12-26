@@ -1,0 +1,68 @@
+{
+  "": {
+    "swift-dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/primary.swiftdeps"
+  },
+  "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/Sources/MusicphileCore/InnerTubeClient.swift": {
+    "dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/InnerTubeClient.d",
+    "object": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/InnerTubeClient.swift.o",
+    "swiftmodule": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/InnerTubeClient~partial.swiftmodule",
+    "swift-dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/InnerTubeClient.swiftdeps",
+    "diagnostics": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/InnerTubeClient.dia"
+  },
+  "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/Sources/MusicphileCore/JSONPath.swift": {
+    "dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/JSONPath.d",
+    "object": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/JSONPath.swift.o",
+    "swiftmodule": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/JSONPath~partial.swiftmodule",
+    "swift-dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/JSONPath.swiftdeps",
+    "diagnostics": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/JSONPath.dia"
+  },
+  "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/Sources/MusicphileCore/PlaybackService.swift": {
+    "dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/PlaybackService.d",
+    "object": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/PlaybackService.swift.o",
+    "swiftmodule": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/PlaybackService~partial.swiftmodule",
+    "swift-dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/PlaybackService.swiftdeps",
+    "diagnostics": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/PlaybackService.dia"
+  },
+  "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/Sources/MusicphileCore/Queue/PlaybackQueue.swift": {
+    "dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/PlaybackQueue.d",
+    "object": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/PlaybackQueue.swift.o",
+    "swiftmodule": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/PlaybackQueue~partial.swiftmodule",
+    "swift-dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/PlaybackQueue.swiftdeps",
+    "diagnostics": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/PlaybackQueue.dia"
+  },
+  "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/Sources/MusicphileCore/Queue/QueueEntry.swift": {
+    "dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/QueueEntry.d",
+    "object": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/QueueEntry.swift.o",
+    "swiftmodule": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/QueueEntry~partial.swiftmodule",
+    "swift-dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/QueueEntry.swiftdeps",
+    "diagnostics": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/QueueEntry.dia"
+  },
+  "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/Sources/MusicphileCore/SearchParser.swift": {
+    "dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/SearchParser.d",
+    "object": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/SearchParser.swift.o",
+    "swiftmodule": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/SearchParser~partial.swiftmodule",
+    "swift-dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/SearchParser.swiftdeps",
+    "diagnostics": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/SearchParser.dia"
+  },
+  "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/Sources/MusicphileCore/StreamSelector.swift": {
+    "dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/StreamSelector.d",
+    "object": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/StreamSelector.swift.o",
+    "swiftmodule": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/StreamSelector~partial.swiftmodule",
+    "swift-dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/StreamSelector.swiftdeps",
+    "diagnostics": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/StreamSelector.dia"
+  },
+  "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/Sources/MusicphileCore/System/NowPlayingController.swift": {
+    "dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/NowPlayingController.d",
+    "object": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/NowPlayingController.swift.o",
+    "swiftmodule": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/NowPlayingController~partial.swiftmodule",
+    "swift-dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/NowPlayingController.swiftdeps",
+    "diagnostics": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/NowPlayingController.dia"
+  },
+  "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/Sources/MusicphileCore/Track.swift": {
+    "dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/Track.d",
+    "object": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/Track.swift.o",
+    "swiftmodule": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/Track~partial.swiftmodule",
+    "swift-dependencies": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/Track.swiftdeps",
+    "diagnostics": "/Users/rimeri/Desktop/XCode/MusicPhile/MusicPhile/.build/x86_64-apple-macosx/debug/MusicphileCore.build/Track.dia"
+  }
+}
