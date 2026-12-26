@@ -19,3 +19,20 @@ import Foundation
     #expect(artist.name == "Daft Punk")
     #expect(!artist.id.isEmpty)
 }
+@Test func playlistParserReturnsTracks() throws {
+    let url = try #require(Bundle.module.url(forResource: "playlist", withExtension: "json", subdirectory: "Fixtures"))
+    let data = try Data(contentsOf: url)
+    let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    let playlist = try #require(PlaylistParser.parse(from: json))
+    #expect(!playlist.title.isEmpty)
+    #expect((playlist.trackCount ?? 0) > 0)
+}
+
+@Test func homeParserReturnsFirstSection() throws {
+    let url = try #require(Bundle.module.url(forResource: "home", withExtension: "json", subdirectory: "Fixtures"))
+    let data = try Data(contentsOf: url)
+    let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    let section = try #require(HomeParser.parse(from: json))
+    #expect(!section.title.isEmpty)
+    #expect(!section.items.isEmpty)
+}

@@ -6,13 +6,43 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		23C7775930DF6D2C004E8000 /* MusicphileCore in Frameworks */ = {isa = PBXBuildFile; productRef = 23C7775830DF6D2C004E8000 /* MusicphileCore */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		230AD9EA30DF6AF30077A677 /* MusicPhile.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MusicPhile.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		230AD9ED30DF6AF30077A677 /* Exceptions for "MusicPhile" folder in "MusicPhile" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				.DS_Store,
+				.gitignore,
+				AGENTS.md,
+				Package.swift,
+				README.md,
+				THIRD_PARTY.md,
+			);
+			target = 230AD9E930DF6AF30077A677 /* MusicPhile */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		230AD9EC30DF6AF30077A677 /* MusicPhile */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				230AD9ED30DF6AF30077A677 /* Exceptions for "MusicPhile" folder in "MusicPhile" target */,
+			);
+			explicitFolders = (
+				.build,
+				.swiftpm,
+				docs,
+				Scripts,
+				Sources,
+				Tests,
+			);
 			path = MusicPhile;
 			sourceTree = "<group>";
 		};
@@ -23,6 +53,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				23C7775930DF6D2C004E8000 /* MusicphileCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -65,6 +96,7 @@
 			);
 			name = MusicPhile;
 			packageProductDependencies = (
+				23C7775830DF6D2C004E8000 /* MusicphileCore */,
 			);
 			productName = MusicPhile;
 			productReference = 230AD9EA30DF6AF30077A677 /* MusicPhile.app */;
@@ -94,6 +126,9 @@
 			);
 			mainGroup = 230AD9E130DF6AF30077A677;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				23C7775730DF6D2C004E8000 /* XCLocalSwiftPackageReference "MusicPhile" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 230AD9EB30DF6AF30077A677 /* Products */;
 			projectDirPath = "";
@@ -251,7 +286,17 @@
 				DEVELOPMENT_TEAM = DHNUKH8S75;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_INCOMING_NETWORK_CONNECTIONS = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;
+				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
+				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
+				ENABLE_RESOURCE_ACCESS_CAMERA = NO;
+				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
+				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
+				ENABLE_RESOURCE_ACCESS_PRINTING = NO;
+				ENABLE_RESOURCE_ACCESS_USB = NO;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -295,7 +340,17 @@
 				DEVELOPMENT_TEAM = DHNUKH8S75;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_INCOMING_NETWORK_CONNECTIONS = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;
+				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
+				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
+				ENABLE_RESOURCE_ACCESS_CAMERA = NO;
+				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
+				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
+				ENABLE_RESOURCE_ACCESS_PRINTING = NO;
+				ENABLE_RESOURCE_ACCESS_USB = NO;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -351,6 +406,20 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		23C7775730DF6D2C004E8000 /* XCLocalSwiftPackageReference "MusicPhile" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = MusicPhile;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		23C7775830DF6D2C004E8000 /* MusicphileCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MusicphileCore;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 230AD9E230DF6AF30077A677 /* Project object */;
 }
