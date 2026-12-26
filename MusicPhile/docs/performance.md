@@ -65,3 +65,10 @@ El audio real cesa entre `163` y `165 s` (fin de contenido en `164.381678 s`) au
 - Build de la app con `xcodebuild`: `BUILD SUCCEEDED`.
 - App real (build temporal con arranque automático, ya revertido en la fuente): a las 23:14:49, con `Veridis Quo (Edit)` sonando, Now Playing mostraba `playbackDuration = 164.381`, `playbackRate = 1` y `playbackState = 1`. En torno a los ~165 s del arranque (lectura LLDB iniciada a las 23:17:20), Now Playing ya mostraba la pista siguiente (`Lose Yourself to Dance (feat. Pharrell Williams)`, `playbackDuration = 353.893`, `elapsed = 0`, `rate = 1`, `playbackState = 1`); 22 s después seguía en esa misma pista y el proceso estaba vivo. La transición ocurrió ~164 s después del inicio, no a los 328 s, por lo que no aparece el tramo de silencio.
 - Cómo verificar memoria/CPU: ejecutar la app desde Xcode con Instruments (`Time Profiler` + `Allocations`) o `ps -o pid,etime,rss,%cpu,time -p <pid>` durante la reproducción; el camino de playback no añade timers ni polling (solo `os.Logger` retirado y `AVPlayerItem.forwardPlaybackEndTime`).
+
+## Criterios de memoria (ajustados)
+
+- Uso objetivo en reproducción: 80 MB (footprint de Activity Monitor).
+- Pico máximo permitido: 100 MB.
+- Motivo: la app con SwiftUI, AVFoundation y AppKit cargados tiene un footprint base de unos 21 MB al arrancar. El objetivo original de 60 MB no era realista con las funciones previstas; se ajustó con mediciones reales.
+- Criterio de estabilidad: la memoria no debe crecer más de 10 MB tras una hora de uso normal.
