@@ -7,6 +7,7 @@ public final class PlaybackService {
     public private(set) var queue: PlaybackQueue
     public private(set) var playbackState: PlaybackState = .idle
     public private(set) var status = "Listo"
+    public private(set) var playbackError: MusicphileError?
 
     public var nowPlayingController: NowPlayingController? {
         didSet {
@@ -41,6 +42,8 @@ public final class PlaybackService {
     private let client: InnerTubeClient
     private let player = AVPlayer()
     private var endTask: Task<Void, Never>?
+    private var failureTask: Task<Void, Never>?
+    private var statusObservation: NSKeyValueObservation?
     private var resolveTask: Task<ResolvedAudioStream, any Error>?
     private var radioTask: Task<Void, Never>?
     private var durationTask: Task<Void, Never>?
@@ -202,13 +205,18 @@ public final class PlaybackService {
         endTask = nil
         durationTask?.cancel()
         durationTask = nil
+        failureTask?.cancel()
+        failureTask = nil
+        statusObservation?.invalidate()
+        statusObservation = nil
         trackDuration = 0
+        playbackError = nil
 
         let client = self.client
         let trackID = entry.track.id
         let task = Task { try await client.resolveStream(for: trackID) }
         resolveTask = task
-        status = "Resolviendo audio…"
+        status = "Cargando…"
 
         do {
             let stream = try await task.value
@@ -225,6 +233,7 @@ public final class PlaybackService {
             player.replaceCurrentItem(with: item)
             player.play()
             playbackState = .playing
+            playbackError = nil
             status = "Reproduciendo"
             observeEnd(of: item)
             publishNowPlaying(position: 0, duration: knownDuration)
@@ -234,13 +243,20 @@ public final class PlaybackService {
             requestRadioIfNeeded()
         } catch {
             guard generation == playGeneration else { return }
-            if Task.isCancelled || (error as? URLError)?.code == .cancelled {
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
                 return
             }
             resolveTask = nil
+            let mapped: MusicphileError
+            if let musicphileError = error as? MusicphileError {
+                mapped = musicphileError
+            } else {
+                mapped = MusicphileError(from: error)
+            }
+            playbackError = mapped
             playbackState = .failed
             publishNowPlaying()
-            status = "Error al resolver: \(error.localizedDescription)"
+            status = "Error: \(mapped.userMessage)"
         }
     }
 
@@ -265,6 +281,10 @@ public final class PlaybackService {
 
     private func observeEnd(of item: AVPlayerItem) {
         endTask?.cancel()
+        failureTask?.cancel()
+        statusObservation?.invalidate()
+        statusObservation = nil
+
         endTask = Task { [weak self] in
             let notifications = NotificationCenter.default.notifications(
                 named: AVPlayerItem.didPlayToEndTimeNotification,
@@ -276,6 +296,44 @@ public final class PlaybackService {
                 return
             }
         }
+
+        failureTask = Task { [weak self] in
+            let notifications = NotificationCenter.default.notifications(
+                named: AVPlayerItem.failedToPlayToEndTimeNotification,
+                object: item
+            )
+            for await notification in notifications {
+                guard !Task.isCancelled else { return }
+                let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+                await self?.handlePlaybackFailure(error, for: item)
+                return
+            }
+        }
+
+        statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, change in
+            guard change.newValue == .failed else { return }
+            let error = item.error
+            Task { @MainActor [weak self] in
+                self?.handlePlaybackFailure(error, for: item)
+            }
+        }
+    }
+
+    private func handlePlaybackFailure(_ error: Error?, for item: AVPlayerItem) {
+        guard player.currentItem === item, playbackError == nil else { return }
+        let mapped: MusicphileError
+        if let error {
+            mapped = MusicphileError(from: error)
+        } else {
+            mapped = MusicphileError.playbackFailed.logged(
+                originalCode: "AVPlayerItem.failed",
+                context: "playback"
+            )
+        }
+        playbackError = mapped
+        playbackState = .failed
+        status = "Error: \(mapped.userMessage)"
+        publishNowPlaying()
     }
 
     private func trackDidEnd(for item: AVPlayerItem) async {
@@ -293,11 +351,16 @@ public final class PlaybackService {
         resolveTask = nil
         endTask?.cancel()
         endTask = nil
+        failureTask?.cancel()
+        failureTask = nil
+        statusObservation?.invalidate()
+        statusObservation = nil
         durationTask?.cancel()
         durationTask = nil
         invalidateRadioRequest()
         player.pause()
         trackDuration = 0
+        playbackError = nil
         playbackState = .idle
         publishNowPlaying()
         status = "Fin de la cola"

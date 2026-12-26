@@ -13,8 +13,13 @@ enum StreamSelector {
     }
 
     static func bestAudioStream(from json: [String: Any]) throws -> SelectedAudioStream {
+        try validatePlayability(of: json)
+
         guard let streaming = json["streamingData"] as? [String: Any] else {
-            throw InnerTubeError.noStreamingData
+            throw MusicphileError.unexpectedResponse.logged(
+                originalCode: "missingStreamingData",
+                context: "streamSelector"
+            )
         }
 
         var formats: [[String: Any]] = []
@@ -31,7 +36,10 @@ enum StreamSelector {
         }
 
         guard !audioFormats.isEmpty else {
-            throw InnerTubeError.noAudioFormat
+            throw MusicphileError.noAudioStream.logged(
+                originalCode: "noAudioFormat",
+                context: "streamSelector"
+            )
         }
 
         var direct: [(url: URL, bitrate: Int, format: [String: Any])] = []
@@ -60,9 +68,29 @@ enum StreamSelector {
         }
 
         if sawSignatureCipher {
-            throw InnerTubeError.cipheredStream
+            throw MusicphileError.cipheredStream.logged(
+                originalCode: "signatureCipher",
+                context: "streamSelector"
+            )
         }
 
-        throw InnerTubeError.noAudioFormat
+        throw MusicphileError.noAudioStream.logged(
+            originalCode: "noAudioFormat",
+            context: "streamSelector"
+        )
+    }
+
+    private static func validatePlayability(of json: [String: Any]) throws {
+        guard let playability = json["playabilityStatus"] as? [String: Any],
+              let status = playability["status"] as? String,
+              status != "OK" else {
+            return
+        }
+        let rawReason = playability["reason"] as? String
+        let reason = rawReason?.isEmpty == false ? rawReason : nil
+        throw MusicphileError.notPlayable(reason: reason).logged(
+            originalCode: "playabilityStatus=\(status)",
+            context: "streamSelector"
+        )
     }
 }

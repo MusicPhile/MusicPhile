@@ -2,12 +2,20 @@ import SwiftUI
 import MusicphileCore
 
 struct SpikeView: View {
+    private enum SearchState {
+        case idle
+        case loading
+        case loaded([Track])
+        case empty(String)
+        case failed(MusicphileError)
+    }
+
     let client: InnerTubeClient
     let playback: PlaybackService
 
     @State private var query = "Michael Jackson"
-    @State private var results: [Track] = []
-    @State private var errorText: String?
+    @State private var searchState: SearchState = .idle
+    @State private var searchTask: Task<Void, Never>?
     @State private var diagnosticText: String?
 
     var body: some View {
@@ -15,12 +23,8 @@ struct SpikeView: View {
             HStack {
                 TextField("Buscar", text: $query)
                     .textFieldStyle(.roundedBorder)
-                    .onSubmit { Task { await search() } }
-                Button("Buscar") { Task { await search() } }
-            }
-
-            if let errorText {
-                Text(errorText).foregroundStyle(.red).font(.caption)
+                    .onSubmit { search() }
+                Button("Buscar") { search() }
             }
 
             if let diagnosticText {
@@ -30,38 +34,7 @@ struct SpikeView: View {
             Text("Resultados")
                 .font(.headline)
 
-            List(results) { track in
-                Button {
-                    if let index = results.firstIndex(where: { $0.id == track.id }) {
-                        Task { await playback.play(results, startingAt: index) }
-                    }
-                } label: {
-                    HStack(spacing: 10) {
-                        CachedImage(
-                            url: track.thumbnailURL,
-                            size: 44,
-                            cornerRadius: 6
-                        )
-
-                        VStack(alignment: .leading) {
-                            Text(track.title)
-                            Text(track.artist)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    Button("Reproducir a continuación") {
-                        playback.playNext(track)
-                    }
-                    Button("Añadir a la cola") {
-                        playback.addToQueue(track)
-                    }
-                }
-            }
-            .frame(minHeight: 140)
+            searchContent
 
             Divider()
 
@@ -137,12 +110,88 @@ struct SpikeView: View {
                 }
             }
 
-            Text(playback.status)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if let playbackError = playback.playbackError {
+                StatusMessageView(
+                    error: playbackError,
+                    prefix: "Error: ",
+                    actionTitle: "Siguiente pista",
+                    action: {
+                        Task { await playback.next() }
+                    }
+                )
+            } else if playback.status == "Cargando…" {
+                StatusMessageView(loading: "Cargando…")
+            } else {
+                Text(playback.status)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding()
         .frame(minWidth: 640, minHeight: 680)
+        .onDisappear {
+            searchTask?.cancel()
+            searchTask = nil
+        }
+    }
+
+    @ViewBuilder
+    private var searchContent: some View {
+        switch searchState {
+        case .idle:
+            StatusMessageView(info: "Escribe una búsqueda para empezar.")
+                .frame(minHeight: 140)
+        case .loading:
+            StatusMessageView(loading: "Buscando…")
+                .frame(minHeight: 140)
+        case .loaded(let tracks):
+            List(tracks) { track in
+                Button {
+                    if let index = tracks.firstIndex(where: { $0.id == track.id }) {
+                        Task { await playback.play(tracks, startingAt: index) }
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        CachedImage(
+                            url: track.thumbnailURL,
+                            size: 44,
+                            cornerRadius: 6
+                        )
+
+                        VStack(alignment: .leading) {
+                            Text(track.title)
+                            Text(track.artist)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button("Reproducir a continuación") {
+                        playback.playNext(track)
+                    }
+                    Button("Añadir a la cola") {
+                        playback.addToQueue(track)
+                    }
+                }
+            }
+            .frame(minHeight: 140)
+        case .empty(let query):
+            StatusMessageView(
+                error: .noResults(query: query),
+                actionTitle: "Reintentar",
+                action: { search() }
+            )
+            .frame(minHeight: 140)
+        case .failed(let error):
+            StatusMessageView(
+                error: error,
+                actionTitle: "Reintentar",
+                action: { search() }
+            )
+            .frame(minHeight: 140)
+        }
     }
 
     private var repeatLabel: String {
@@ -167,18 +216,37 @@ struct SpikeView: View {
         }
     }
 
-    private func search() async {
-        do {
-            let result = try await client.search(query)
-            results = result.tracks
-            errorText = nil
-            diagnosticText = result.skipped > 0
-                ? "\(result.skipped) elementos descartados por no tener videoId."
-                : nil
-        } catch {
-            results = []
-            diagnosticText = nil
-            errorText = "Búsqueda fallida: \(error.localizedDescription)"
+    private func search() {
+        searchTask?.cancel()
+        let requestedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        searchState = .loading
+        diagnosticText = nil
+
+        searchTask = Task {
+            do {
+                let result = try await client.search(requestedQuery)
+                guard !Task.isCancelled else { return }
+                if result.tracks.isEmpty {
+                    searchState = .empty(requestedQuery)
+                } else {
+                    searchState = .loaded(result.tracks)
+                    diagnosticText = result.skipped > 0
+                        ? "\(result.skipped) elementos descartados por no tener videoId."
+                        : nil
+                }
+            } catch is CancellationError {
+                return
+            } catch let error as MusicphileError {
+                guard !Task.isCancelled else { return }
+                if case .noResults = error {
+                    searchState = .empty(requestedQuery)
+                } else {
+                    searchState = .failed(error)
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                searchState = .failed(MusicphileError(from: error, query: requestedQuery))
+            }
         }
     }
 }

@@ -96,23 +96,32 @@ public actor InnerTubeClient {
 
     public func search(_ query: String) async throws -> (tracks: [Track], skipped: Int) {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw InnerTubeError.noResults }
-
-        let json = try await post("search", body: ["query": trimmed], using: profile)
-        let result = SearchParser.tracks(from: json)
-        guard !result.tracks.isEmpty else {
-            throw InnerTubeError.noResults
+        guard !trimmed.isEmpty else {
+            throw MusicphileError.noResults(query: trimmed).logged(
+                originalCode: "emptyQuery",
+                context: "search"
+            )
         }
-        return result
+
+        do {
+            let json = try await post("search", body: ["query": trimmed], using: profile)
+            return try SearchParser.searchResult(from: json, query: trimmed)
+        } catch {
+            throw mappedError(error)
+        }
     }
 
     public func resolveStream(for videoId: String) async throws -> ResolvedAudioStream {
-        let json = try await post("player", body: [
-            "videoId": videoId,
-            "contentCheckOk": true,
-            "racyCheckOk": true
-        ], using: playerProfile)
-        return try Self.resolvedStream(from: json)
+        do {
+            let json = try await post("player", body: [
+                "videoId": videoId,
+                "contentCheckOk": true,
+                "racyCheckOk": true
+            ], using: playerProfile)
+            return try Self.resolvedStream(from: json)
+        } catch {
+            throw mappedError(error)
+        }
     }
 
     public func streamURL(for videoId: String) async throws -> URL {
@@ -136,18 +145,45 @@ public actor InnerTubeClient {
 
     public func radio(for videoId: String) async throws -> [Track] {
         let trimmed = videoId.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw InnerTubeError.noResults }
-
-        let json = try await post("next", body: [
-            "videoId": trimmed,
-            "playlistId": "RDAMVM\(trimmed)",
-            "isAudioOnly": true
-        ], using: profile)
-        let tracks = SearchParser.radioTracks(from: json)
-        guard !tracks.isEmpty else {
-            throw InnerTubeError.noResults
+        guard !trimmed.isEmpty else {
+            throw MusicphileError.noResults(query: trimmed).logged(
+                originalCode: "emptyVideoId",
+                context: "radio"
+            )
         }
-        return tracks
+
+        do {
+            let json = try await post("next", body: [
+                "videoId": trimmed,
+                "playlistId": "RDAMVM\(trimmed)",
+                "isAudioOnly": true
+            ], using: profile)
+            let tracks = SearchParser.radioTracks(from: json)
+            guard !tracks.isEmpty else {
+                throw MusicphileError.noResults(query: trimmed).logged(
+                    originalCode: "emptyRadio",
+                    context: "radio"
+                )
+            }
+            return tracks
+        } catch {
+            throw mappedError(error)
+        }
+    }
+
+    /// Traduce cualquier fallo público a `MusicphileError`. La cancelación se
+    /// propaga como `CancellationError` para que la interfaz no muestre un error.
+    private func mappedError(_ error: Error) -> any Error {
+        if Task.isCancelled || error is CancellationError {
+            return CancellationError()
+        }
+        if let urlError = error as? URLError, urlError.code == .cancelled {
+            return CancellationError()
+        }
+        if let musicphileError = error as? MusicphileError {
+            return musicphileError
+        }
+        return MusicphileError(from: error)
     }
 
     private func post(_ endpoint: String, body: [String: Any], using profile: ClientProfile) async throws -> [String: Any] {

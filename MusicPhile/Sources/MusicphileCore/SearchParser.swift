@@ -45,6 +45,40 @@ enum SearchParser {
         return (tracks, skipped)
     }
 
+    /// Valida la estructura de una respuesta de búsqueda antes de decidir si
+    /// está vacía. Un JSON válido sin pistas produce `noResults`; una respuesta
+    /// con forma inesperada produce `unexpectedResponse`.
+    static func searchResult(
+        from json: [String: Any],
+        query: String
+    ) throws -> (tracks: [Track], skipped: Int) {
+        guard let contents = json["contents"] as? [String: Any] else {
+            throw MusicphileError.unexpectedResponse.logged(
+                originalCode: "missingContents",
+                context: "searchParser"
+            )
+        }
+
+        let recognizedContents = contents.isEmpty
+            || contents["tabbedSearchResultsRenderer"] is [String: Any]
+            || contents["sectionListRenderer"] is [String: Any]
+        guard recognizedContents else {
+            throw MusicphileError.unexpectedResponse.logged(
+                originalCode: "unexpectedContentsShape",
+                context: "searchParser"
+            )
+        }
+
+        let result = tracks(from: json)
+        guard !result.tracks.isEmpty else {
+            throw MusicphileError.noResults(query: query).logged(
+                originalCode: "emptyResult",
+                context: "searchParser"
+            )
+        }
+        return result
+    }
+
     static func radioTracks(from json: [String: Any]) -> [Track] {
         let renderers = Self.findAll(key: "playlistPanelVideoRenderer", in: json)
             .compactMap { $0 as? [String: Any] }

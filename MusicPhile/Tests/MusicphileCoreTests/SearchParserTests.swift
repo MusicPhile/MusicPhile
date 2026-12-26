@@ -98,7 +98,7 @@ final class SearchParserTests: XCTestCase {
 
     func testPlayerFixtureThrowsNoStreamingDataWhenMissing() {
         XCTAssertThrowsError(try StreamSelector.bestAudioURL(from: [:])) { error in
-            XCTAssertEqual(error as? InnerTubeError, .noStreamingData)
+            XCTAssertEqual(error as? MusicphileError, .unexpectedResponse)
         }
     }
 
@@ -116,7 +116,7 @@ final class SearchParserTests: XCTestCase {
         ]
 
         XCTAssertThrowsError(try StreamSelector.bestAudioURL(from: json)) { error in
-            XCTAssertEqual(error as? InnerTubeError, .cipheredStream)
+            XCTAssertEqual(error as? MusicphileError, .cipheredStream)
         }
     }
 
@@ -134,7 +134,7 @@ final class SearchParserTests: XCTestCase {
         ]
 
         XCTAssertThrowsError(try StreamSelector.bestAudioURL(from: json)) { error in
-            XCTAssertEqual(error as? InnerTubeError, .noAudioFormat)
+            XCTAssertEqual(error as? MusicphileError, .noAudioStream)
         }
     }
 
