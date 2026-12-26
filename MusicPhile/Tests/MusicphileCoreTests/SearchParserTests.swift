@@ -73,6 +73,29 @@ final class SearchParserTests: XCTestCase {
         XCTAssertTrue(url.absoluteString.contains("itag=140"))
     }
 
+    func testResolvedStreamUsesPlayerDurationInsteadOfInflatedAssetDuration() throws {
+        let json = try loadFixture("player")
+        let stream = try InnerTubeClient.resolvedStream(from: json)
+
+        XCTAssertEqual(stream.itag, 140)
+        XCTAssertEqual(try XCTUnwrap(stream.duration), 164.381, accuracy: 0.0001)
+    }
+
+    func testResolvedStreamFallsBackToVideoLengthSeconds() throws {
+        var json = try loadFixture("player")
+        var streaming = try XCTUnwrap(json["streamingData"] as? [String: Any])
+        var adaptive = try XCTUnwrap(streaming["adaptiveFormats"] as? [[String: Any]])
+        for index in adaptive.indices {
+            adaptive[index].removeValue(forKey: "approxDurationMs")
+        }
+        streaming["adaptiveFormats"] = adaptive
+        json["streamingData"] = streaming
+
+        let stream = try InnerTubeClient.resolvedStream(from: json)
+
+        XCTAssertEqual(stream.duration, 164)
+    }
+
     func testPlayerFixtureThrowsNoStreamingDataWhenMissing() {
         XCTAssertThrowsError(try StreamSelector.bestAudioURL(from: [:])) { error in
             XCTAssertEqual(error as? InnerTubeError, .noStreamingData)

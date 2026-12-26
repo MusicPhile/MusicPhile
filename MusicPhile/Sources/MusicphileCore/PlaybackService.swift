@@ -28,17 +28,20 @@ public final class PlaybackService {
     }
 
     public var duration: TimeInterval {
+        if trackDuration > 0 {
+            return trackDuration
+        }
         if let itemSeconds = Self.seconds(from: player.currentItem?.duration ?? .invalid),
            itemSeconds > 0 {
             return itemSeconds
         }
-        return trackDuration
+        return 0
     }
 
     private let client: InnerTubeClient
     private let player = AVPlayer()
     private var endTask: Task<Void, Never>?
-    private var resolveTask: Task<URL, any Error>?
+    private var resolveTask: Task<ResolvedAudioStream, any Error>?
     private var radioTask: Task<Void, Never>?
     private var durationTask: Task<Void, Never>?
     private var playGeneration = 0
@@ -203,17 +206,21 @@ public final class PlaybackService {
 
         let client = self.client
         let trackID = entry.track.id
-        let task = Task { try await client.streamURL(for: trackID) }
+        let task = Task { try await client.resolveStream(for: trackID) }
         resolveTask = task
         status = "Resolviendo audio…"
 
         do {
-            let url = try await task.value
+            let stream = try await task.value
             guard generation == playGeneration, queue.currentEntry?.id == entry.id else { return }
             resolveTask = nil
-            let asset = AVURLAsset(url: url)
+            let asset = AVURLAsset(url: stream.url)
             let item = AVPlayerItem(asset: asset)
-            let knownDuration = Self.seconds(from: item.duration) ?? 0
+            let resolvedDuration = stream.duration
+            if let resolvedDuration {
+                item.forwardPlaybackEndTime = CMTime(seconds: resolvedDuration, preferredTimescale: 44100)
+            }
+            let knownDuration = resolvedDuration ?? Self.seconds(from: item.duration) ?? 0
             trackDuration = knownDuration
             player.replaceCurrentItem(with: item)
             player.play()
@@ -221,7 +228,9 @@ public final class PlaybackService {
             status = "Reproduciendo"
             observeEnd(of: item)
             publishNowPlaying(position: 0, duration: knownDuration)
-            loadDuration(of: asset, for: entry.id)
+            if resolvedDuration == nil {
+                loadDuration(of: asset, for: entry.id)
+            }
             requestRadioIfNeeded()
         } catch {
             guard generation == playGeneration else { return }
@@ -245,6 +254,7 @@ public final class PlaybackService {
             guard !Task.isCancelled,
                   let self,
                   self.queue.currentEntry?.id == entryID,
+                  self.trackDuration <= 0,
                   self.playbackState == .playing || self.playbackState == .paused else {
                 return
             }

@@ -58,3 +58,9 @@ func intValue(_ value: Any?) -> Int {
     if let string = value as? String, let int = Int(string) { return int }
     return 0
 }
+
+func doubleValue(_ value: Any?) -> Double? {
+    if let number = value as? NSNumber { return number.doubleValue }
+    if let string = value as? String { return Double(string) }
+    return nil
+}

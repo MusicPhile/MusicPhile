@@ -57,6 +57,18 @@ public struct ClientProfile: Sendable {
     )
 }
 
+public struct ResolvedAudioStream: Sendable {
+    public let url: URL
+    public let duration: TimeInterval?
+    public let itag: Int?
+
+    public init(url: URL, duration: TimeInterval?, itag: Int?) {
+        self.url = url
+        self.duration = duration
+        self.itag = itag
+    }
+}
+
 public actor InnerTubeClient {
     private static let logger = Logger(subsystem: "com.musicphile", category: "innertube")
 
@@ -94,13 +106,32 @@ public actor InnerTubeClient {
         return result
     }
 
-    public func streamURL(for videoId: String) async throws -> URL {
+    public func resolveStream(for videoId: String) async throws -> ResolvedAudioStream {
         let json = try await post("player", body: [
             "videoId": videoId,
             "contentCheckOk": true,
             "racyCheckOk": true
         ], using: playerProfile)
-        return try StreamSelector.bestAudioURL(from: json)
+        return try Self.resolvedStream(from: json)
+    }
+
+    public func streamURL(for videoId: String) async throws -> URL {
+        try await resolveStream(for: videoId).url
+    }
+
+    /// La duración de `/player` coincide con la del contenedor MP4; AVPlayer puede inflar la de estos MP4 fragmentados.
+    static func resolvedStream(from json: [String: Any]) throws -> ResolvedAudioStream {
+        let selected = try StreamSelector.bestAudioStream(from: json)
+        let videoDetails = json["videoDetails"] as? [String: Any]
+        let lengthSeconds = doubleValue(videoDetails?["lengthSeconds"])
+            .flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        let approxDuration = selected.approxDuration
+            .flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        return ResolvedAudioStream(
+            url: selected.url,
+            duration: approxDuration ?? lengthSeconds,
+            itag: selected.itag
+        )
     }
 
     public func radio(for videoId: String) async throws -> [Track] {

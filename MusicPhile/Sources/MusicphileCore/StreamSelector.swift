@@ -1,8 +1,18 @@
 import Foundation
 
+struct SelectedAudioStream: Sendable {
+    let url: URL
+    let approxDuration: TimeInterval?
+    let itag: Int?
+}
+
 enum StreamSelector {
     /// Elige el formato de audio MP4/AAC con mayor bitrate.
     static func bestAudioURL(from json: [String: Any]) throws -> URL {
+        try bestAudioStream(from: json).url
+    }
+
+    static func bestAudioStream(from json: [String: Any]) throws -> SelectedAudioStream {
         guard let streaming = json["streamingData"] as? [String: Any] else {
             throw InnerTubeError.noStreamingData
         }
@@ -24,7 +34,7 @@ enum StreamSelector {
             throw InnerTubeError.noAudioFormat
         }
 
-        var direct: [(url: URL, bitrate: Int)] = []
+        var direct: [(url: URL, bitrate: Int, format: [String: Any])] = []
         var sawSignatureCipher = false
 
         for format in audioFormats {
@@ -32,14 +42,21 @@ enum StreamSelector {
             if let urlString = format["url"] as? String,
                !urlString.isEmpty,
                let url = URL(string: urlString) {
-                direct.append((url, bitrate))
+                direct.append((url, bitrate, format))
             } else if let cipher = format["signatureCipher"] as? String, !cipher.isEmpty {
                 sawSignatureCipher = true
             }
         }
 
         if let best = direct.max(by: { $0.bitrate < $1.bitrate }) {
-            return best.url
+            let approxDuration = doubleValue(best.format["approxDurationMs"])
+                .flatMap { $0.isFinite && $0 > 0 ? $0 / 1000 : nil }
+            let itag = intValue(best.format["itag"])
+            return SelectedAudioStream(
+                url: best.url,
+                approxDuration: approxDuration,
+                itag: itag > 0 ? itag : nil
+            )
         }
 
         if sawSignatureCipher {

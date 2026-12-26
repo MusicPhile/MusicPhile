@@ -47,6 +47,8 @@ Notas de los sondeos reales:
 - `VISIONOS` devolvió `OK` para `dQw4w9WgXcQ`, pero `LOGIN_REQUIRED` para las pistas de música de la búsqueda.
 - `IOS_PRODUCER` devolvió `OK` y URLs directas para la pista de música; por eso `InnerTubeClient` usa `WEB_REMIX` para `/search` e `IOS_PRODUCER` para `/player`.
 - Si en el futuro el formato elegido solo trae `signatureCipher`, `StreamSelector` devuelve `InnerTubeError.cipheredStream` sin intentar descifrarlo. En esta respuesta real no hubo texto de cifrado que registrar.
+- La respuesta de `/player` no cambió: para `uSFXOBaqiR8`, `videoDetails.lengthSeconds` es `"164"` y el formato elegido (`itag=140`) trae `approxDurationMs="164381"` y `contentLength="2662614"`. La duración real del contenedor MP4 (`mvhd`/`mdhd` = `7249232/44100`) y la suma de los 17 fragmentos de `sidx` es `164.381678 s`, coherente con `approxDurationMs`.
+- AVFoundation/AVPlayer en macOS reporta la duración de estos MP4 fragmentados servidos por HTTP como el doble (`AVPlayerItem.duration` = `328.751746 s`, `loadedTimeRanges` = `0–328.763 s` en `Veridis Quo (Edit)`; `785.455 s` para `Voyager` con `approxDurationMs=392733`), aunque el audio real termina a `~164.38 s`. Por eso `InnerTubeClient.resolveStream` usa `approxDurationMs` (fallback `lengthSeconds`) y `PlaybackService` fija `AVPlayerItem.forwardPlaybackEndTime` a esa duración; no se debe usar `AVPlayerItem.duration`/`AVURLAsset.load(.duration)` como duración fiable de estos formatos.
 
 ### Sanitización de `Fixtures/player.json`
 
