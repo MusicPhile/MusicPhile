@@ -45,6 +45,41 @@ enum SearchParser {
         return (tracks, skipped)
     }
 
+    static func radioTracks(from json: [String: Any]) -> [Track] {
+        let renderers = Self.findAll(key: "playlistPanelVideoRenderer", in: json)
+            .compactMap { $0 as? [String: Any] }
+
+        return renderers.compactMap(parseRadioItem)
+    }
+
+    private static func parseRadioItem(_ renderer: [String: Any]) -> Track? {
+        guard let videoId = renderer["videoId"] as? String, !videoId.isEmpty else {
+            return nil
+        }
+
+        let titleRuns = dig(renderer, ["title", "runs"]) as? [[String: Any]] ?? []
+        let title = titleRuns
+            .compactMap { $0["text"] as? String }
+            .joined()
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let longBylineRuns = dig(renderer, ["longBylineText", "runs"]) as? [[String: Any]] ?? []
+        let shortBylineRuns = dig(renderer, ["shortBylineText", "runs"]) as? [[String: Any]] ?? []
+        let artist = artist(fromRuns: longBylineRuns)
+            ?? artist(fromRuns: shortBylineRuns)
+            ?? ""
+
+        let thumbnails = dig(renderer, ["thumbnail", "thumbnails"]) as? [[String: Any]] ?? []
+        let thumbnailURL = bestThumbnailURL(from: thumbnails)
+
+        return Track(
+            id: videoId,
+            title: title.isEmpty ? "Sin título" : title,
+            artist: artist,
+            thumbnailURL: thumbnailURL
+        )
+    }
+
     static func parseItem(_ renderer: [String: Any]) -> Track? {
         guard let videoId = extractVideoId(from: renderer), !videoId.isEmpty else {
             return nil
@@ -104,6 +139,26 @@ enum SearchParser {
             "flexColumns", 1, "musicResponsiveListItemFlexColumnRenderer", "text", "runs"
         ]) as? [[String: Any]] ?? []
 
+        if let artist = artist(fromRuns: runs) {
+            return artist
+        }
+
+        // Los resultados destacados de la tarjeta superior no repiten el artista en
+        // flexColumns[1], pero sí en la etiqueta de accesibilidad del botón de play:
+        // "Reproducir <título> - <artista>".
+        if let label = dig(renderer, [
+            "overlay", "musicItemThumbnailOverlayRenderer", "content",
+            "musicPlayButtonRenderer", "accessibilityPlayData", "accessibilityData", "label"
+        ]) as? String,
+           let range = label.range(of: " - ") {
+            let artist = label[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !artist.isEmpty { return artist }
+        }
+
+        return ""
+    }
+
+    private static func artist(fromRuns runs: [[String: Any]]) -> String? {
         var fallback: String?
         for run in runs {
             guard let raw = run["text"] as? String else { continue }
@@ -122,21 +177,7 @@ enum SearchParser {
             }
         }
 
-        if let fallback { return fallback }
-
-        // Los resultados destacados de la tarjeta superior no repiten el artista en
-        // flexColumns[1], pero sí en la etiqueta de accesibilidad del botón de play:
-        // "Reproducir <título> - <artista>".
-        if let label = dig(renderer, [
-            "overlay", "musicItemThumbnailOverlayRenderer", "content",
-            "musicPlayButtonRenderer", "accessibilityPlayData", "accessibilityData", "label"
-        ]) as? String,
-           let range = label.range(of: " - ") {
-            let artist = label[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
-            if !artist.isEmpty { return artist }
-        }
-
-        return ""
+        return fallback
     }
 
     private static func isSeparator(_ text: String) -> Bool {
@@ -203,7 +244,10 @@ enum SearchParser {
         let thumbnails = dig(renderer, [
             "thumbnail", "musicThumbnailRenderer", "thumbnail", "thumbnails"
         ]) as? [[String: Any]] ?? []
+        return bestThumbnailURL(from: thumbnails)
+    }
 
+    private static func bestThumbnailURL(from thumbnails: [[String: Any]]) -> URL? {
         let best = thumbnails.max { lhs, rhs in
             let lhsArea = intValue(lhs["width"]) * intValue(lhs["height"])
             let rhsArea = intValue(rhs["width"]) * intValue(rhs["height"])

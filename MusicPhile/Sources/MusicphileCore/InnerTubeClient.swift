@@ -103,6 +103,22 @@ public actor InnerTubeClient {
         return try StreamSelector.bestAudioURL(from: json)
     }
 
+    public func radio(for videoId: String) async throws -> [Track] {
+        let trimmed = videoId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw InnerTubeError.noResults }
+
+        let json = try await post("next", body: [
+            "videoId": trimmed,
+            "playlistId": "RDAMVM\(trimmed)",
+            "isAudioOnly": true
+        ], using: profile)
+        let tracks = SearchParser.radioTracks(from: json)
+        guard !tracks.isEmpty else {
+            throw InnerTubeError.noResults
+        }
+        return tracks
+    }
+
     private func post(_ endpoint: String, body: [String: Any], using profile: ClientProfile) async throws -> [String: Any] {
         var payload = body
         var client: [String: Any] = [
