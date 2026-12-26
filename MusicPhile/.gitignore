@@ -37,3 +37,6 @@ player-debug.json
 .build/
 .swiftpm/
 .DS_Store
+.build/
+.swiftpm/
+.DS_Store
