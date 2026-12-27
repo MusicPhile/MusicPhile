@@ -23,10 +23,8 @@ public final class PlaybackService {
         queue.currentEntry?.track
     }
 
-    public var currentTime: TimeInterval {
-        let seconds = player.currentTime().seconds
-        return seconds.isFinite && seconds >= 0 ? seconds : 0
-    }
+    /// Última posición publicada por el observador periódico de `AVPlayer`.
+    public private(set) var currentTime: TimeInterval = 0
 
     public var duration: TimeInterval {
         if trackDuration > 0 {
@@ -44,6 +42,7 @@ public final class PlaybackService {
     private var endTask: Task<Void, Never>?
     private var failureTask: Task<Void, Never>?
     private var statusObservation: NSKeyValueObservation?
+    private var timeObserver: Any?
     private var resolveTask: Task<ResolvedAudioStream, any Error>?
     private var radioTask: Task<Void, Never>?
     private var durationTask: Task<Void, Never>?
@@ -105,6 +104,7 @@ public final class PlaybackService {
         case .paused:
             player.play()
             playbackState = .playing
+            startTimeObserverIfNeeded()
             publishNowPlaying()
         case .idle, .failed:
             guard queue.currentEntry != nil else { return }
@@ -117,6 +117,11 @@ public final class PlaybackService {
     public func pause() {
         guard playbackState == .playing else { return }
         player.pause()
+        stopTimeObserver()
+        let seconds = player.currentTime().seconds
+        if seconds.isFinite && seconds >= 0 {
+            currentTime = seconds
+        }
         playbackState = .paused
         publishNowPlaying()
     }
@@ -137,15 +142,20 @@ public final class PlaybackService {
         player.volume = Float(clamped)
     }
 
-    public func seek(to time: TimeInterval) {
-        guard time.isFinite,
+    public func seek(to seconds: Double) {
+        guard seconds.isFinite,
               queue.currentEntry != nil,
               playbackState == .playing || playbackState == .paused else {
             return
         }
         let maximum = duration
-        let clamped = maximum > 0 ? min(max(0, time), maximum) : max(0, time)
-        player.seek(to: CMTime(seconds: clamped, preferredTimescale: 600))
+        let clamped = maximum > 0 ? min(max(0, seconds), maximum) : max(0, seconds)
+        player.seek(
+            to: CMTime(seconds: clamped, preferredTimescale: 600),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        )
+        currentTime = clamped
         publishNowPlaying(position: clamped)
     }
 
@@ -214,7 +224,9 @@ public final class PlaybackService {
         failureTask = nil
         statusObservation?.invalidate()
         statusObservation = nil
+        stopTimeObserver()
         trackDuration = 0
+        currentTime = 0
         playbackError = nil
 
         let client = self.client
@@ -238,6 +250,7 @@ public final class PlaybackService {
             player.replaceCurrentItem(with: item)
             player.play()
             playbackState = .playing
+            startTimeObserverIfNeeded()
             playbackError = nil
             status = "Reproduciendo"
             observeEnd(of: item)
@@ -326,6 +339,7 @@ public final class PlaybackService {
 
     private func handlePlaybackFailure(_ error: Error?, for item: AVPlayerItem) {
         guard player.currentItem === item, playbackError == nil else { return }
+        stopTimeObserver()
         let mapped: MusicphileError
         if let error {
             mapped = MusicphileError(from: error)
@@ -360,11 +374,13 @@ public final class PlaybackService {
         failureTask = nil
         statusObservation?.invalidate()
         statusObservation = nil
+        stopTimeObserver()
         durationTask?.cancel()
         durationTask = nil
         invalidateRadioRequest()
         player.pause()
         trackDuration = 0
+        currentTime = 0
         playbackError = nil
         playbackState = .idle
         publishNowPlaying()
@@ -376,8 +392,27 @@ public final class PlaybackService {
         player.seek(to: .zero)
         player.play()
         playbackState = .playing
+        startTimeObserverIfNeeded()
+        currentTime = 0
         status = "Reproduciendo"
         publishNowPlaying(position: 0)
+    }
+
+    private func startTimeObserverIfNeeded() {
+        guard timeObserver == nil else { return }
+        let interval = CMTime(seconds: 1, preferredTimescale: 600)
+        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.currentTime = Self.seconds(from: time) ?? 0
+            }
+        }
+    }
+
+    private func stopTimeObserver() {
+        guard let timeObserver else { return }
+        player.removeTimeObserver(timeObserver)
+        self.timeObserver = nil
     }
 
     private func publishNowPlaying(

@@ -7,6 +7,7 @@ struct BottomPlayerBar: View {
     @Binding var isQueuePresented: Bool
 
     @State private var isVolumePresented = false
+    @State private var scrubFraction: Double?
     @AppStorage("playbackVolume") private var volume: Double = 0.7
 
     var body: some View {
@@ -125,10 +126,108 @@ struct BottomPlayerBar: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
+
+                progressSection
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - Progreso
+
+    private var progressSection: some View {
+        let duration = playback.duration
+        let hasTrack = playback.nowPlaying != nil
+        let isEnabled = hasTrack && duration > 0
+        let elapsed = displayedTime(duration: duration)
+
+        return VStack(alignment: .leading, spacing: 2) {
+            GeometryReader { geometry in
+                let width = geometry.size.width
+                let fraction = displayedFraction(duration: duration)
+
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.secondary.opacity(0.3))
+                    Capsule()
+                        .fill(.tint)
+                        .frame(width: width * fraction)
+                }
+                .frame(height: 4)
+                .frame(maxHeight: .infinity, alignment: .center)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            guard isEnabled, width > 0 else { return }
+                            let raw = Double(value.location.x / width)
+                            scrubFraction = min(max(raw, 0), 1)
+                        }
+                        .onEnded { value in
+                            guard isEnabled, width > 0 else {
+                                scrubFraction = nil
+                                return
+                            }
+                            let raw = Double(value.location.x / width)
+                            let fraction = min(max(raw, 0), 1)
+                            playback.seek(to: fraction * duration)
+                            scrubFraction = nil
+                        }
+                )
+            }
+            .frame(height: 12)
+
+            HStack(spacing: 0) {
+                Text(elapsedText(duration: duration, elapsed: elapsed))
+                Spacer(minLength: 0)
+                Text(remainingText(duration: duration, elapsed: elapsed))
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+        }
+        .disabled(!isEnabled)
+        .opacity(hasTrack ? 1 : 0.55)
+    }
+
+    private func displayedTime(duration: Double) -> Double {
+        guard playback.nowPlaying != nil, duration > 0 else { return 0 }
+        if let scrubFraction {
+            return min(max(scrubFraction, 0), 1) * duration
+        }
+        return min(max(playback.currentTime, 0), duration)
+    }
+
+    private func displayedFraction(duration: Double) -> CGFloat {
+        guard playback.nowPlaying != nil, duration > 0 else { return 0 }
+        if let scrubFraction {
+            return CGFloat(min(max(scrubFraction, 0), 1))
+        }
+        return CGFloat(min(max(playback.currentTime / duration, 0), 1))
+    }
+
+    private func elapsedText(duration: Double, elapsed: Double) -> String {
+        guard playback.nowPlaying != nil, duration > 0 else { return "--:--" }
+        return Self.timeText(elapsed, duration: duration)
+    }
+
+    private func remainingText(duration: Double, elapsed: Double) -> String {
+        guard playback.nowPlaying != nil, duration > 0 else { return "--:--" }
+        let remaining = max(0, duration - elapsed)
+        return "-\(Self.timeText(remaining, duration: duration))"
+    }
+
+    private static func timeText(_ seconds: Double, duration: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "--:--" }
+        let total = Int(seconds.rounded(.down))
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let secs = total % 60
+        if duration >= 3600 {
+            return String(format: "%d:%02d:%02d", hours, minutes, secs)
+        }
+        return String(format: "%d:%02d", minutes, secs)
     }
 
     // MARK: - Acciones
