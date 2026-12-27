@@ -69,8 +69,39 @@ WEB_REMIX, consulta «michael jackson»):
     `flexColumns[0]` y «Álbum • artista • año» en `flexColumns[1]`.
   - **Playlist:** `navigationEndpoint.browseEndpoint` a nivel de fila con
     `browseId` «VL...» y `pageType = MUSIC_PAGE_TYPE_PLAYLIST`.
-  - **Artista / canal de usuario / pódcast:** `browseEndpoint` a nivel de
-    fila con esos `pageType`; sin categoría en la interfaz (se descartan).
+  - **Artista:** `navigationEndpoint.browseEndpoint` a nivel de fila con
+    `pageType = MUSIC_PAGE_TYPE_ARTIST`; el detalle está en «Artistas en
+    búsqueda».
+  - **Canal de usuario / pódcast:** `browseEndpoint` a nivel de fila con esos
+    `pageType`; sin categoría en la interfaz (se descartan).
+
+## Artistas en búsqueda
+
+Ruta comprobada en `Tests/MusicphileCoreTests/Fixtures/search.json`
+(consulta «daft punk», 31 `musicResponsiveListItemRenderer`):
+
+- **Dónde aparecen:** filas `musicResponsiveListItemRenderer` dentro de
+  `contents.tabbedSearchResultsRenderer.tabs[0].tabRenderer.content.sectionListRenderer.contents[]`
+  (tanto en `itemSectionRenderer.contents[]` como en
+  `musicCardShelfRenderer.contents[]`).
+- **Tipo:** `navigationEndpoint.browseEndpoint.browseEndpointContextSupportedConfigs.browseEndpointContextMusicConfig.pageType`
+  vale `MUSIC_PAGE_TYPE_ARTIST` (2 filas en el fixture: «The Weeknd» y
+  «Kavinsky»).
+- **Nombre:** `flexColumns[0].musicResponsiveListItemFlexColumnRenderer.text.runs[0].text`.
+- **Miniatura:** `thumbnail.musicThumbnailRenderer.thumbnail.thumbnails[]`
+  (se elige la de mayor área; en el fixture son de 60×60 y 120×120).
+- **`browseId`:** el campo real es
+  `navigationEndpoint.browseEndpoint.browseId` (identificador público
+  `UC...` del artista). En el fixture sanitizado ese campo no está presente
+  (se eliminó `browseId` al sanitizar, igual que en álbumes y playlists), así
+  que el parser acepta `browseId = nil` y usa un id local
+  `artist-<nombre>`; cuando la respuesta real traiga `browseId`, se guarda
+  en `SearchItem.browseId`.
+- **Subtítulo:** `flexColumns[1]...runs[]` contiene «Artista», «•» y los
+  usuarios mensuales; no se usa como nombre.
+- La tarjeta superior `musicCardShelfRenderer` no se convierte en item de
+  artista por sí sola; el parser recorre únicamente los
+  `musicResponsiveListItemRenderer`.
 
 ## Player (`/player`)
 

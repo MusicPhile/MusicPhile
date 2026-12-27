@@ -147,9 +147,9 @@ final class AlbumFlowTests: XCTestCase {
 
     func testSearchClassifiesFixtureItems() async throws {
         // Estructura real del fixture search.json (31 renderers):
-        // 14 canciones con videoId, 3 filas de álbum, 6 de playlist y 8
-        // (artistas, canales de usuario, pódcasts) sin categoría → skipped.
-        // Los browseId fueron eliminados al sanitizar el fixture.
+        // 14 canciones con videoId, 3 filas de álbum, 6 de playlist y 2 de
+        // artista; 6 (3 canales de usuario + 3 pódcasts) sin categoría →
+        // skipped. Los browseId fueron eliminados al sanitizar el fixture.
         let body = try fixtureData("search")
         AlbumStubURLProtocol.state.reset(statusCode: 200, body: body)
         let client = InnerTubeClient(session: makeSession())
@@ -177,7 +177,15 @@ final class AlbumFlowTests: XCTestCase {
         XCTAssertEqual(playlists.count, 6, "El fixture trae 6 filas de playlist")
         XCTAssertTrue(playlists.allSatisfy { $0.browseId == nil })
 
-        XCTAssertEqual(result.skipped, 8, "2 artistas + 3 canales + 3 pódcasts")
+        let artists = result.items.filter { $0.kind == .artist }
+        XCTAssertEqual(artists.count, 2, "El fixture trae 2 filas de artista")
+        XCTAssertTrue(artists.allSatisfy { $0.browseId == nil })
+        XCTAssertTrue(
+            artists.contains { $0.title == "The Weeknd" },
+            "Uno de los artistas del fixture es «The Weeknd»"
+        )
+
+        XCTAssertEqual(result.skipped, 6, "3 canales de usuario + 3 pódcasts")
     }
 
     func testSearchWithFilterSendsParamsInBody() async throws {

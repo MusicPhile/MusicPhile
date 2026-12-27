@@ -27,6 +27,33 @@ struct CoverCell: View {
     }
 }
 
+/// Avatar circular de artista. Si no hay miniatura, usa un círculo gris con
+/// el icono `music.mic`.
+struct ArtistAvatarView: View {
+    let thumbnailURL: URL?
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            if thumbnailURL == nil {
+                Circle()
+                    .fill(Color.gray.opacity(0.25))
+                Image(systemName: "music.mic")
+                    .font(.system(size: max(16, size * 0.32)))
+                    .foregroundStyle(.secondary)
+            } else {
+                CachedImage(
+                    url: thumbnailURL,
+                    size: size,
+                    cornerRadius: size / 2
+                )
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+    }
+}
+
 /// Cuadrícula adaptable con celdas mínimas de 160 pt.
 struct AdaptiveCoverGrid<Item: Identifiable, Cell: View>: View {
     let items: [Item]

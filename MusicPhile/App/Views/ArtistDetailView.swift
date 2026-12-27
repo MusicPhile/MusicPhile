@@ -6,6 +6,7 @@ import MusicphileCore
 struct ArtistDetailView: View {
     let client: InnerTubeClient
     let playback: PlaybackService
+    let libraryStore: LibraryStore
     let name: String
     let browseId: String?
     let thumbnailURL: URL?
@@ -69,6 +70,20 @@ struct ArtistDetailView: View {
                                 .foregroundStyle(.secondary)
                                 .lineLimit(4)
                         }
+
+                        Button(
+                            libraryStore.isArtistFollowed(name: displayName, browseId: browseId)
+                                ? "Dejar de seguir"
+                                : "Seguir"
+                        ) {
+                            libraryStore.toggleFollow(
+                                name: displayName,
+                                browseId: browseId,
+                                thumbnailURL: coverURL
+                            )
+                        }
+                        .buttonStyle(.bordered)
+                        .padding(.top, 4)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -101,6 +116,7 @@ struct ArtistDetailView: View {
                     StatusMessageView(info: "No hay canciones de este artista en la biblioteca.")
                         .frame(maxWidth: .infinity, minHeight: 120)
                 } else {
+                    let likedTrackIDs = Set(libraryStore.likedSongs.map(\.id))
                     TrackTable(
                         tracks: songs,
                         currentTrackID: playback.nowPlaying?.id,
@@ -110,7 +126,11 @@ struct ArtistDetailView: View {
                             Task { await playback.play(songs, startingAt: index) }
                         },
                         onPlayNext: { playback.playNext($0) },
-                        onAddToQueue: { playback.addToQueue($0) }
+                        onAddToQueue: { playback.addToQueue($0) },
+                        likedTrackIDs: likedTrackIDs,
+                        onToggleLike: { track in
+                            libraryStore.toggleLike(track)
+                        }
                     )
                 }
             }

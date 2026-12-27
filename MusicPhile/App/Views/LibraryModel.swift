@@ -176,6 +176,12 @@ final class LibraryModel {
                     thumbnailURL: item.thumbnailURL
                 )
                 upsertPlaylist(playlist)
+            case .artist:
+                addArtist(
+                    name: item.title,
+                    thumbnailURL: item.thumbnailURL,
+                    browseId: item.browseId
+                )
             }
         }
     }

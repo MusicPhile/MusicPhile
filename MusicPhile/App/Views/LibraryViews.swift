@@ -1,28 +1,24 @@
 import SwiftUI
 import MusicphileCore
 
-/// Biblioteca de canciones en tabla plana de 28 pt por fila.
+/// Biblioteca de canciones marcadas con «Me gusta».
 struct LibrarySongsView: View {
-    let library: LibraryModel
+    let store: LibraryStore
     let playback: PlaybackService
 
     var body: some View {
-        if library.songs.isEmpty {
-            if library.isLoadingCatalog {
-                StatusMessageView(loading: "Cargando canciones…")
-                    .frame(maxWidth: .infinity, minHeight: 140)
-            } else {
-                StatusMessageView(info: "Aún no hay canciones en la biblioteca.")
-                    .frame(maxWidth: .infinity, minHeight: 140)
-            }
+        let liked = store.likedSongs
+        if liked.isEmpty {
+            StatusMessageView(info: "Todavía no te gusta ninguna canción.")
+                .frame(maxWidth: .infinity, minHeight: 140)
         } else {
-            let songs = library.songs
-            let tracks = songs.map(\.track)
+            let tracks = liked.map(\.track)
+            let likedTrackIDs = Set(liked.map(\.id))
             ScrollView {
                 TrackTable(
                     tracks: tracks,
                     albumTitleForTrack: { index, _ in
-                        songs.indices.contains(index) ? songs[index].albumTitle : nil
+                        liked.indices.contains(index) ? liked[index].albumTitle : nil
                     },
                     currentTrackID: playback.nowPlaying?.id,
                     currentDuration: playback.duration,
@@ -31,7 +27,11 @@ struct LibrarySongsView: View {
                         Task { await playback.play(tracks, startingAt: index) }
                     },
                     onPlayNext: { playback.playNext($0) },
-                    onAddToQueue: { playback.addToQueue($0) }
+                    onAddToQueue: { playback.addToQueue($0) },
+                    likedTrackIDs: likedTrackIDs,
+                    onToggleLike: { track in
+                        store.toggleLike(track)
+                    }
                 )
                 .padding(.bottom, 12)
             }
@@ -39,22 +39,18 @@ struct LibrarySongsView: View {
     }
 }
 
-/// Biblioteca de álbumes en cuadrícula adaptable.
+/// Biblioteca de álbumes guardados.
 struct LibraryAlbumsView: View {
-    let library: LibraryModel
+    let store: LibraryStore
 
     var body: some View {
-        if library.albums.isEmpty {
-            if library.isLoadingCatalog {
-                StatusMessageView(loading: "Cargando álbumes…")
-                    .frame(maxWidth: .infinity, minHeight: 140)
-            } else {
-                StatusMessageView(info: "Aún no hay álbumes en la biblioteca.")
-                    .frame(maxWidth: .infinity, minHeight: 140)
-            }
+        let albums = store.savedAlbums
+        if albums.isEmpty {
+            StatusMessageView(info: "Todavía no tienes álbumes guardados.")
+                .frame(maxWidth: .infinity, minHeight: 140)
         } else {
             ScrollView {
-                AdaptiveCoverGrid(items: library.albums) { album in
+                AdaptiveCoverGrid(items: albums) { album in
                     let cell = CoverCell(
                         title: album.title,
                         subtitle: album.artist,
@@ -75,69 +71,39 @@ struct LibraryAlbumsView: View {
     }
 }
 
-/// Biblioteca de artistas en cuadrícula adaptable.
+/// Biblioteca de artistas seguidos en cuadrícula de avatares circulares.
 struct LibraryArtistsView: View {
-    let library: LibraryModel
+    let store: LibraryStore
+    private let columns = [GridItem(.adaptive(minimum: 120), alignment: .top)]
 
     var body: some View {
-        if library.artists.isEmpty {
-            if library.isLoadingCatalog {
-                StatusMessageView(loading: "Cargando artistas…")
-                    .frame(maxWidth: .infinity, minHeight: 140)
-            } else {
-                StatusMessageView(info: "Aún no hay artistas en la biblioteca.")
-                    .frame(maxWidth: .infinity, minHeight: 140)
-            }
+        let artists = store.followedArtists
+        if artists.isEmpty {
+            StatusMessageView(info: "Todavía no sigues a ningún artista.")
+                .frame(maxWidth: .infinity, minHeight: 140)
         } else {
             ScrollView {
-                AdaptiveCoverGrid(items: library.artists) { artist in
-                    NavigationLink(value: ArtistRoute(
-                        name: artist.name,
-                        browseId: artist.browseId,
-                        thumbnailURL: artist.thumbnailURL
-                    )) {
-                        CoverCell(
-                            title: artist.name,
-                            subtitle: "Artista",
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
+                    ForEach(artists) { artist in
+                        NavigationLink(value: ArtistRoute(
+                            name: artist.name,
+                            browseId: artist.browseId,
                             thumbnailURL: artist.thumbnailURL
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.bottom, 12)
-            }
-        }
-    }
-}
-
-/// Biblioteca de playlists en cuadrícula adaptable.
-struct LibraryPlaylistsView: View {
-    let library: LibraryModel
-
-    var body: some View {
-        if library.playlists.isEmpty {
-            if library.isLoadingCatalog {
-                StatusMessageView(loading: "Cargando playlists…")
-                    .frame(maxWidth: .infinity, minHeight: 140)
-            } else {
-                StatusMessageView(info: "Aún no hay playlists en la biblioteca.")
-                    .frame(maxWidth: .infinity, minHeight: 140)
-            }
-        } else {
-            ScrollView {
-                AdaptiveCoverGrid(items: library.playlists) { playlist in
-                    let cell = CoverCell(
-                        title: playlist.title,
-                        subtitle: playlist.subtitle,
-                        thumbnailURL: playlist.thumbnailURL
-                    )
-                    if let browseId = playlist.browseId {
-                        NavigationLink(value: PlaylistRoute(browseId: browseId)) {
-                            cell
+                        )) {
+                            VStack(spacing: 8) {
+                                ArtistAvatarView(
+                                    thumbnailURL: artist.thumbnailURL,
+                                    size: 120
+                                )
+                                Text(artist.name)
+                                    .font(.body)
+                                    .lineLimit(1)
+                                    .multilineTextAlignment(.center)
+                                    .frame(width: 120)
+                            }
+                            .frame(width: 120)
                         }
                         .buttonStyle(.plain)
-                    } else {
-                        cell
                     }
                 }
                 .padding(.bottom, 12)

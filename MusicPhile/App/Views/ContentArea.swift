@@ -7,20 +7,22 @@ struct ContentArea: View {
     let client: InnerTubeClient
     let playback: PlaybackService
     let library: LibraryModel
+    let history: PlayHistory
+    let libraryStore: LibraryStore
+    let playlistStore: UserPlaylistStore
     let selection: SidebarSection
-    @Binding var query: String
-    @Binding var selectedFilter: SearchFilter
     let searchState: SearchScreenState
     let lastQuery: String
-    let diagnosticText: String?
     let onSearch: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(selection.title)
-                    .font(.headline)
-                Spacer(minLength: 0)
+            if selection != .search {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(selection.title)
+                        .font(.headline)
+                    Spacer(minLength: 0)
+                }
             }
 
             content
@@ -41,26 +43,30 @@ struct ContentArea: View {
             StatusMessageView(info: "Radio estará disponible próximamente.")
                 .frame(maxWidth: .infinity, minHeight: 140)
         case .recent:
-            StatusMessageView(info: "Aún no hay elementos recientes.")
-                .frame(maxWidth: .infinity, minHeight: 140)
+            RecentView(
+                history: history,
+                playback: playback,
+                libraryStore: libraryStore
+            )
         case .songs:
-            LibrarySongsView(library: library, playback: playback)
+            LibrarySongsView(
+                store: libraryStore,
+                playback: playback
+            )
         case .albums:
-            LibraryAlbumsView(library: library)
+            LibraryAlbumsView(store: libraryStore)
         case .artists:
-            LibraryArtistsView(library: library)
+            LibraryArtistsView(store: libraryStore)
         case .store:
             StoreView()
         case .allPlaylists:
-            LibraryPlaylistsView(library: library)
+            PlaylistsView(store: playlistStore)
         case .search:
             SearchResultsView(
                 state: searchState,
-                query: $query,
-                selectedFilter: $selectedFilter,
                 lastQuery: lastQuery,
-                diagnosticText: diagnosticText,
                 playback: playback,
+                libraryStore: libraryStore,
                 onSearch: onSearch
             )
         }

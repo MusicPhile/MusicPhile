@@ -12,6 +12,8 @@ struct TrackTable: View {
     let onPlay: (Int, Track) -> Void
     let onPlayNext: ((Track) -> Void)?
     let onAddToQueue: ((Track) -> Void)?
+    let likedTrackIDs: Set<String>
+    let onToggleLike: ((Track) -> Void)?
 
     @State private var selectedIndex: Int?
 
@@ -23,7 +25,9 @@ struct TrackTable: View {
         currentDuration: TimeInterval? = nil,
         onPlay: @escaping (Int, Track) -> Void,
         onPlayNext: ((Track) -> Void)? = nil,
-        onAddToQueue: ((Track) -> Void)? = nil
+        onAddToQueue: ((Track) -> Void)? = nil,
+        likedTrackIDs: Set<String> = [],
+        onToggleLike: ((Track) -> Void)? = nil
     ) {
         self.tracks = tracks
         self.albumTitle = albumTitle
@@ -33,6 +37,8 @@ struct TrackTable: View {
         self.onPlay = onPlay
         self.onPlayNext = onPlayNext
         self.onAddToQueue = onAddToQueue
+        self.likedTrackIDs = likedTrackIDs
+        self.onToggleLike = onToggleLike
     }
 
     var body: some View {
@@ -114,6 +120,14 @@ struct TrackTable: View {
             if let onAddToQueue {
                 Button("Añadir a la cola") { onAddToQueue(track) }
             }
+            if let onToggleLike {
+                Button(likedTrackIDs.contains(track.id) ? "Quitar me gusta" : "Me gusta") {
+                    onToggleLike(track)
+                }
+            }
+            // TODO: añadir pistas a playlist
+            Button("Añadir a playlist") {}
+                .disabled(true)
             Button("Reproducir") { onPlay(index, track) }
         }
         .help("Doble clic para reproducir")

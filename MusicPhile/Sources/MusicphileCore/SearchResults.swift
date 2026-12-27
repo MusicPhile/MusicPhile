@@ -5,6 +5,7 @@ public enum SearchItemKind: String, Sendable, CaseIterable {
     case song
     case album
     case playlist
+    case artist
 }
 
 /// Filtro de búsqueda de YouTube Music.
@@ -48,6 +49,8 @@ public enum SearchFilter: String, Sendable, CaseIterable {
 ///   álbum; si la respuesta no trae browseId, `browseId` es `nil` y la interfaz
 ///   debe mostrarlo como texto sin navegación.
 /// - Playlists: `id` es el browseId «VL...» cuando existe.
+/// - Artistas: `id` es el browseId del artista cuando existe; si la respuesta
+///   sanitizada lo omite, se usa un id local «artist-<nombre>».
 public struct SearchItem: Sendable, Identifiable {
     public let id: String
     public let kind: SearchItemKind

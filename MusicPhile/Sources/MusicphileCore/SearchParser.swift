@@ -91,8 +91,9 @@ enum SearchParser {
     ///   playlists «VL...».
     /// - Las canciones no tienen navegación a nivel de fila; su videoId está
     ///   en `playlistItemData` o en el overlay de reproducción.
-    /// - Las filas de artista (y cualquier otro tipo sin categoría en la
-    ///   interfaz) se cuentan en `skipped`.
+    /// - Las filas de artista se clasifican con `kind == .artist`; las filas
+    ///   de canal de usuario y pódcast (sin categoría en la interfaz) se
+    ///   cuentan en `skipped`.
     static func items(from json: [String: Any]) -> (items: [SearchItem], skipped: Int) {
         let renderers = Self.findAll(key: "musicResponsiveListItemRenderer", in: json)
             .compactMap { $0 as? [String: Any] }
@@ -136,7 +137,11 @@ enum SearchParser {
                 let id = browseId ?? "playlist-\(extractTitle(from: renderer))"
                 return typedItem(id: id, kind: .playlist, browseId: browseId, renderer: renderer)
             }
-            // Artistas y otros tipos sin categoría en la interfaz.
+            if pageType.contains("ARTIST") {
+                let id = browseId ?? "artist-\(extractTitle(from: renderer))"
+                return typedItem(id: id, kind: .artist, browseId: browseId, renderer: renderer)
+            }
+            // Canales de usuario, pódcasts y otros tipos sin categoría.
             return nil
         }
 

@@ -1,5 +1,6 @@
 import SwiftUI
 import MusicphileCore
+import os
 
 enum SearchScreenState {
     case idle
@@ -13,17 +14,19 @@ enum SearchScreenState {
 struct SpikeView: View {
     let client: InnerTubeClient
     let playback: PlaybackService
+    let history: PlayHistory
+    let libraryStore: LibraryStore
+    let playlistStore: UserPlaylistStore
 
     @State private var selection: SidebarSection? = .home
     @State private var library = LibraryModel()
     @State private var query = "Michael Jackson"
     @State private var searchState: SearchScreenState = .idle
     @State private var searchTask: Task<Void, Never>?
-    @State private var diagnosticText: String?
-    @State private var selectedFilter: SearchFilter = .all
     /// Consulta de los resultados mostrados, para los mensajes de vacío.
     @State private var lastQuery = ""
     @State private var isQueuePresented = false
+    private static let searchLogger = Logger(subsystem: "com.musicphile", category: "search")
 
     var body: some View {
         NavigationSplitView(columnVisibility: .constant(.all)) {
@@ -40,10 +43,20 @@ struct SpikeView: View {
                 }
         }
         .toolbar(removing: .sidebarToggle)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                toolbarSearchField
+            }
+        }
+        .toolbarBackground(.hidden, for: .windowToolbar)
+        .background(WindowTitlebarConfigurator().frame(width: 0, height: 0))
         .navigationTitle("")
         .frame(minWidth: 900, minHeight: 600)
         .task {
             await loadCatalog()
+        }
+        .onChange(of: query) { _, newValue in
+            handleQueryChange(newValue)
         }
         .onDisappear {
             searchTask?.cancel()
@@ -56,18 +69,19 @@ struct SpikeView: View {
             client: client,
             playback: playback,
             library: library,
+            history: history,
+            libraryStore: libraryStore,
+            playlistStore: playlistStore,
             selection: selection ?? .home,
-            query: $query,
-            selectedFilter: $selectedFilter,
             searchState: searchState,
             lastQuery: lastQuery,
-            diagnosticText: diagnosticText,
             onSearch: search
         )
         .navigationDestination(for: String.self) { browseId in
             AlbumDetailView(
                 client: client,
                 playback: playback,
+                libraryStore: libraryStore,
                 albumBrowseId: browseId,
                 onLoad: { album in
                     library.ingest(album: album)
@@ -78,6 +92,7 @@ struct SpikeView: View {
             PlaylistDetailView(
                 client: client,
                 playback: playback,
+                libraryStore: libraryStore,
                 browseId: route.browseId
             )
         }
@@ -85,6 +100,7 @@ struct SpikeView: View {
             ArtistDetailView(
                 client: client,
                 playback: playback,
+                libraryStore: libraryStore,
                 name: route.name,
                 browseId: route.browseId,
                 thumbnailURL: route.thumbnailURL,
@@ -96,6 +112,43 @@ struct SpikeView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             playbackBanner
         }
+    }
+
+    private var toolbarSearchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+
+            ZStack(alignment: .leading) {
+                if query.isEmpty {
+                    Text("Buscar")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .allowsHitTesting(false)
+                }
+                TextField("", text: $query)
+                    .textFieldStyle(.plain)
+                    .font(.body)
+                    .onSubmit { submitSearch() }
+                    .accessibilityLabel("Buscar")
+            }
+
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Borrar búsqueda")
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(width: 320, height: 28)
+        .background(Color.secondary.opacity(0.14), in: Capsule())
     }
 
     @ViewBuilder
@@ -120,7 +173,27 @@ struct SpikeView: View {
         await library.loadStarterCatalogIfNeeded(client: client, query: query)
     }
 
+    private func handleQueryChange(_ newValue: String) {
+        let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            searchTask?.cancel()
+            searchTask = nil
+            searchState = .idle
+            lastQuery = ""
+            return
+        }
+        submitSearch()
+    }
+
     private func submitSearch() {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            searchTask?.cancel()
+            searchTask = nil
+            searchState = .idle
+            lastQuery = ""
+            return
+        }
         selection = .search
         search()
     }
@@ -129,21 +202,17 @@ struct SpikeView: View {
         searchTask?.cancel()
         let requestedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         searchState = .loading
-        diagnosticText = nil
         lastQuery = requestedQuery
-        // «Todo» es la búsqueda sin filtro; con filtro activo el cliente
-        // acepta listas vacías (la interfaz muestra el mensaje por tipo).
-        let activeFilter = selectedFilter == .all ? nil : selectedFilter
 
         searchTask = Task {
             do {
-                let result = try await client.search(requestedQuery, filter: activeFilter)
+                let result = try await client.search(requestedQuery)
                 guard !Task.isCancelled else { return }
                 library.ingest(items: result.items)
                 searchState = .loaded(result.items)
-                diagnosticText = result.skipped > 0
-                    ? "\(result.skipped) elementos descartados por no tener categoría ni videoId."
-                    : nil
+                if result.skipped > 0 {
+                    Self.searchLogger.info("\(result.skipped) elementos descartados por no tener categoría ni videoId.")
+                }
             } catch is CancellationError {
                 return
             } catch let error as MusicphileError {

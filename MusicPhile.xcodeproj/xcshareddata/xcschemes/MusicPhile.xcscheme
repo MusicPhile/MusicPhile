@@ -15,7 +15,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "230AD9E930DF6AF30077A677"
+               BlueprintIdentifier = "2398ED5E30E0BAA500D49A25"
                BuildableName = "MusicPhile.app"
                BlueprintName = "MusicPhile"
                ReferencedContainer = "container:MusicPhile.xcodeproj">
@@ -45,7 +45,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "230AD9E930DF6AF30077A677"
+            BlueprintIdentifier = "2398ED5E30E0BAA500D49A25"
             BuildableName = "MusicPhile.app"
             BlueprintName = "MusicPhile"
             ReferencedContainer = "container:MusicPhile.xcodeproj">
@@ -62,7 +62,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "230AD9E930DF6AF30077A677"
+            BlueprintIdentifier = "2398ED5E30E0BAA500D49A25"
             BuildableName = "MusicPhile.app"
             BlueprintName = "MusicPhile"
             ReferencedContainer = "container:MusicPhile.xcodeproj">

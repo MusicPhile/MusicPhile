@@ -9,6 +9,7 @@ import MusicphileCore
 struct AlbumDetailView: View {
     let client: InnerTubeClient
     let playback: PlaybackService
+    let libraryStore: LibraryStore
     let albumBrowseId: String
     let onLoad: ((Album) -> Void)?
 
@@ -18,11 +19,13 @@ struct AlbumDetailView: View {
     init(
         client: InnerTubeClient,
         playback: PlaybackService,
+        libraryStore: LibraryStore,
         albumBrowseId: String,
         onLoad: ((Album) -> Void)? = nil
     ) {
         self.client = client
         self.playback = playback
+        self.libraryStore = libraryStore
         self.albumBrowseId = albumBrowseId
         self.onLoad = onLoad
     }
@@ -98,11 +101,22 @@ struct AlbumDetailView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                        Button("Reproducir álbum") {
-                            Task { await playback.play(tracks, startingAt: 0) }
+                        HStack(spacing: 8) {
+                            Button("Reproducir álbum") {
+                                Task { await playback.play(tracks, startingAt: 0) }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(tracks.isEmpty)
+
+                            Button(
+                                libraryStore.isAlbumSaved(browseId: album.id)
+                                    ? "Quitar de biblioteca"
+                                    : "Añadir a biblioteca"
+                            ) {
+                                libraryStore.toggleAlbum(album)
+                            }
+                            .buttonStyle(.bordered)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(tracks.isEmpty)
                         .padding(.top, 4)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -112,6 +126,7 @@ struct AlbumDetailView: View {
 
                 Divider()
 
+                let likedTrackIDs = Set(libraryStore.likedSongs.map(\.id))
                 TrackTable(
                     tracks: tracks,
                     albumTitle: album.title,
@@ -120,6 +135,10 @@ struct AlbumDetailView: View {
                     onPlay: { index, _ in
                         guard tracks.indices.contains(index) else { return }
                         Task { await playback.play(tracks, startingAt: index) }
+                    },
+                    likedTrackIDs: likedTrackIDs,
+                    onToggleLike: { track in
+                        libraryStore.toggleLike(track, albumTitle: album.title)
                     }
                 )
             }

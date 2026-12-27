@@ -5,6 +5,7 @@ import MusicphileCore
 struct PlaylistDetailView: View {
     let client: InnerTubeClient
     let playback: PlaybackService
+    let libraryStore: LibraryStore
     let browseId: String
     var tracks: [Track] = []
 
@@ -90,6 +91,7 @@ struct PlaylistDetailView: View {
                     StatusMessageView(info: "La lista de pistas de esta playlist no está disponible.")
                         .frame(maxWidth: .infinity, minHeight: 120)
                 } else {
+                    let likedTrackIDs = Set(libraryStore.likedSongs.map(\.id))
                     TrackTable(
                         tracks: tracks,
                         currentTrackID: playback.nowPlaying?.id,
@@ -97,6 +99,10 @@ struct PlaylistDetailView: View {
                         onPlay: { index, _ in
                             guard tracks.indices.contains(index) else { return }
                             Task { await playback.play(tracks, startingAt: index) }
+                        },
+                        likedTrackIDs: likedTrackIDs,
+                        onToggleLike: { track in
+                            libraryStore.toggleLike(track)
                         }
                     )
                 }

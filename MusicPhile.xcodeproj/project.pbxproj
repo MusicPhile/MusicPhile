@@ -6,26 +6,17 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXBuildFile section */
-		23C7775930DF6D2C004E8000 /* MusicphileCore in Frameworks */ = {isa = PBXBuildFile; productRef = 23C7775830DF6D2C004E8000 /* MusicphileCore */; };
-/* End PBXBuildFile section */
-
 /* Begin PBXFileReference section */
-		230AD9EA30DF6AF30077A677 /* MusicPhile.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MusicPhile.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2398ED5F30E0BAA500D49A25 /* MusicPhile.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MusicPhile.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		230AD9ED30DF6AF30077A677 /* Exceptions for "MusicPhile" folder in "MusicPhile" target */ = {
+		23982A0C30E0BF3000D49A25 /* Exceptions for "MusicPhile" folder in "MusicPhile" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				.DS_Store,
-				.gitignore,
-				AGENTS.md,
-				Package.swift,
-				README.md,
-				THIRD_PARTY.md,
+				MusicPhile.icon,
 			);
-			target = 230AD9E930DF6AF30077A677 /* MusicPhile */;
+			target = 2398ED5E30E0BAA500D49A25 /* MusicPhile */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -33,7 +24,7 @@
 		230AD9EC30DF6AF30077A677 /* MusicPhile */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				230AD9ED30DF6AF30077A677 /* Exceptions for "MusicPhile" folder in "MusicPhile" target */,
+				23982A0C30E0BF3000D49A25 /* Exceptions for "MusicPhile" folder in "MusicPhile" target */,
 			);
 			explicitFolders = (
 				.build,
@@ -47,11 +38,10 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		230AD9E730DF6AF30077A677 /* Frameworks */ = {
+		2398ED5C30E0BAA500D49A25 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				23C7775930DF6D2C004E8000 /* MusicphileCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -69,7 +59,7 @@
 		230AD9EB30DF6AF30077A677 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				230AD9EA30DF6AF30077A677 /* MusicPhile.app */,
+				2398ED5F30E0BAA500D49A25 /* MusicPhile.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -77,27 +67,23 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		230AD9E930DF6AF30077A677 /* MusicPhile */ = {
+		2398ED5E30E0BAA500D49A25 /* MusicPhile */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 230AD9F530DF6AF60077A677 /* Build configuration list for PBXNativeTarget "MusicPhile" */;
+			buildConfigurationList = 2398ED6730E0BAA900D49A25 /* Build configuration list for PBXNativeTarget "MusicPhile" */;
 			buildPhases = (
-				230AD9E630DF6AF30077A677 /* Sources */,
-				230AD9E730DF6AF30077A677 /* Frameworks */,
-				230AD9E830DF6AF30077A677 /* Resources */,
+				2398ED5B30E0BAA500D49A25 /* Sources */,
+				2398ED5C30E0BAA500D49A25 /* Frameworks */,
+				2398ED5D30E0BAA500D49A25 /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
-			fileSystemSynchronizedGroups = (
-				230AD9EC30DF6AF30077A677 /* MusicPhile */,
-			);
 			name = MusicPhile;
 			packageProductDependencies = (
-				23C7775830DF6D2C004E8000 /* MusicphileCore */,
 			);
 			productName = MusicPhile;
-			productReference = 230AD9EA30DF6AF30077A677 /* MusicPhile.app */;
+			productReference = 2398ED5F30E0BAA500D49A25 /* MusicPhile.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -113,7 +99,7 @@
 				LastSwiftUpdateCheck = 2650;
 				LastUpgradeCheck = 2650;
 				TargetAttributes = {
-					230AD9E930DF6AF30077A677 = {
+					2398ED5E30E0BAA500D49A25 = {
 						CreatedOnToolsVersion = 26.5;
 					};
 				};
@@ -135,13 +121,13 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				230AD9E930DF6AF30077A677 /* MusicPhile */,
+				2398ED5E30E0BAA500D49A25 /* MusicPhile */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		230AD9E830DF6AF30077A677 /* Resources */ = {
+		2398ED5D30E0BAA500D49A25 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -151,7 +137,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		230AD9E630DF6AF30077A677 /* Sources */ = {
+		2398ED5B30E0BAA500D49A25 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -277,12 +263,14 @@
 			};
 			name = Release;
 		};
-		230AD9F630DF6AF60077A677 /* Debug */ = {
+		2398ED6830E0BAA900D49A25 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = MusicPhile;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = DHNUKH8S75;
 				ENABLE_APP_SANDBOX = YES;
@@ -300,45 +288,34 @@
 				ENABLE_RESOURCE_ACCESS_USB = NO;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = MusicPhile;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
-				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
-				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
-				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
-				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
-				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
-				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
-				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
-				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
-				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
-				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 01.0;
-				PRODUCT_BUNDLE_IDENTIFIER = Imeri.MusicPhile;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.5;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = Rodridev.MusicPhile;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
-				SDKROOT = auto;
+				SDKROOT = macosx;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2,7";
-				XROS_DEPLOYMENT_TARGET = 26.5;
 			};
 			name = Debug;
 		};
-		230AD9F730DF6AF60077A677 /* Release */ = {
+		2398ED6930E0BAA900D49A25 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = MusicPhile;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = DHNUKH8S75;
 				ENABLE_APP_SANDBOX = YES;
@@ -356,36 +333,23 @@
 				ENABLE_RESOURCE_ACCESS_USB = NO;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = MusicPhile;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
-				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
-				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
-				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
-				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
-				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
-				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
-				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
-				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
-				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
-				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 01.0;
-				PRODUCT_BUNDLE_IDENTIFIER = Imeri.MusicPhile;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.5;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = Rodridev.MusicPhile;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
-				SDKROOT = auto;
+				SDKROOT = macosx;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2,7";
-				XROS_DEPLOYMENT_TARGET = 26.5;
 			};
 			name = Release;
 		};
@@ -401,11 +365,11 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		230AD9F530DF6AF60077A677 /* Build configuration list for PBXNativeTarget "MusicPhile" */ = {
+		2398ED6730E0BAA900D49A25 /* Build configuration list for PBXNativeTarget "MusicPhile" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				230AD9F630DF6AF60077A677 /* Debug */,
-				230AD9F730DF6AF60077A677 /* Release */,
+				2398ED6830E0BAA900D49A25 /* Debug */,
+				2398ED6930E0BAA900D49A25 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -418,13 +382,6 @@
 			relativePath = MusicPhile;
 		};
 /* End XCLocalSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		23C7775830DF6D2C004E8000 /* MusicphileCore */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = MusicphileCore;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 230AD9E230DF6AF30077A677 /* Project object */;
 }

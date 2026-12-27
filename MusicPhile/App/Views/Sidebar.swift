@@ -58,6 +58,7 @@ struct Sidebar: View {
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
+            .contentMargins(.top, 0, for: .scrollContent)
 
             userFooter
         }
