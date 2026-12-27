@@ -1,6 +1,7 @@
 {
   "images" : [
     {
+      "filename" : "MusicPhile_monochrome_app_icon_c316cace 1.jpg",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
@@ -73,6 +74,7 @@
       "size" : "512x512"
     },
     {
+      "filename" : "MusicPhile_monochrome_app_icon_c316cace.jpg",
       "idiom" : "mac",
       "scale" : "2x",
       "size" : "512x512"
