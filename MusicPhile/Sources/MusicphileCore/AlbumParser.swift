@@ -11,29 +11,39 @@ public enum AlbumParser {
     public static func parse(from json: [String: Any]) -> Album? {
         // 1. Navegar hasta el resultsRenderer principal
         guard let twoColumn = json["contents"] as? [String: Any],
-            let browseResults = twoColumn["twoColumnBrowseResultsRenderer"] as? [String: Any],
-            let secondaryContents = browseResults["secondaryContents"] as? [String: Any],
-            let sectionList = secondaryContents["sectionListRenderer"] as? [String: Any],
-            let contents = sectionList["contents"] as? [[String: Any]],
-            !contents.isEmpty else { return nil }
+            let browseResults = twoColumn["twoColumnBrowseResultsRenderer"] as? [String: Any] else { return nil }
 
-        // El primer contenido es el musicShelfRenderer con la cabecera del álbum
-        let albumShelf = contents[0]
-        guard let musicShelf = albumShelf["musicShelfRenderer"] as? [String: Any] else { return nil }
+        // 2. Cabecera (ruta verificada contra Fixtures/album.json y docs/innertube.md):
+        // contents.twoColumnBrowseResultsRenderer.tabs[0].tabRenderer.content
+        //   .sectionListRenderer.contents[0].musicResponsiveHeaderRenderer
+        guard let header = dig(browseResults, [
+            "tabs", 0, "tabRenderer", "content",
+            "sectionListRenderer", "contents", 0, "musicResponsiveHeaderRenderer"
+        ]) as? [String: Any] else { return nil }
 
-        // 2. Extraer datos de la cabecera (título, artista, año, portada, descripción)
-        let title = extractAlbumTitle(from: musicShelf)
-        let artist = extractAlbumArtist(from: musicShelf)
-        let year = extractAlbumYear(from: musicShelf)
-        let trackCount = extractAlbumTrackCount(from: musicShelf)
-        let duration = extractAlbumDuration(from: musicShelf)
-        let thumbnailURL = extractAlbumThumbnail(from: musicShelf)
-        let description = extractAlbumDescription(from: musicShelf)
+        // Sin título no hay álbum válido: nunca se devuelve "Sin título".
+        guard let title = headerRunText(header, key: "title") else { return nil }
 
-        // 3. Extraer pistas (musicResponsiveListItemRenderer dentro de musicShelfRenderer.contents)
+        let artist = headerRunText(header, key: "straplineTextOne") ?? ""
+        let year = extractAlbumYear(from: header)
+        let trackCount = extractAlbumTrackCount(from: header)
+        let thumbnailURL = extractAlbumThumbnail(from: header)
+
+        // 3. Pistas: ruta que ya funciona
+        // contents.twoColumnBrowseResultsRenderer.secondaryContents.sectionListRenderer
+        //   .contents[0].musicShelfRenderer.contents[]
+        guard let musicShelf = dig(browseResults, [
+            "secondaryContents", "sectionListRenderer", "contents", 0, "musicShelfRenderer"
+        ]) as? [String: Any] else { return nil }
+
         var tracks: [Track] = []
         if let shelfContents = musicShelf["contents"] as? [[String: Any]] {
-            for renderer in shelfContents {
+            for wrapper in shelfContents {
+                // Cada elemento del shelf es {musicResponsiveListItemRenderer: {...}};
+                // extractTitle/extractArtist esperan el renderer interno, no el envoltorio.
+                guard let renderer = wrapper["musicResponsiveListItemRenderer"] as? [String: Any] else {
+                    continue
+                }
                 if let track = parseTrack(from: renderer) {
                     tracks.append(track)
                 }
@@ -46,76 +56,61 @@ public enum AlbumParser {
             artist: artist,
             year: year,
             trackCount: trackCount,
-            duration: duration,
+            // La duración total viene como texto ("1 hora y 1 minuto") y no se
+            // pidió convertirla en esta corrección; se queda en nil.
+            duration: nil,
             thumbnailURL: thumbnailURL,
             tracks: tracks.isEmpty ? nil : tracks
         )
     }
 
-    // MARK: - Rutas auxiliares
+    // MARK: - Rutas auxiliares (cabecera)
 
-    private static func extractAlbumTitle(from shelf: [String: Any]) -> String {
-        let runs = dig(shelf, ["title", "runs"]) as? [[String: Any]] ?? []
-        return runs.first?["text"] as? String ?? "Sin título"
+    /// Texto de `key.runs[0].text` en la cabecera; `nil` si falta o está vacío.
+    private static func headerRunText(_ header: [String: Any], key: String) -> String? {
+        guard let runs = dig(header, [key, "runs"]) as? [[String: Any]],
+            let first = runs.first,
+            let text = first["text"] as? String else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
-    private static func extractAlbumArtist(from shelf: [String: Any]) -> String {
-        // Ruta: musicShelfRenderer.straplineTextOne.runs[0].text
-        let runs = dig(shelf, ["straplineTextOne", "runs"]) as? [[String: Any]] ?? []
-        return runs.first?["text"] as? String ?? ""
-    }
-
-    private static func extractAlbumYear(from shelf: [String: Any]) -> String? {
-        // Ruta: musicShelfRenderer.subtitle.runs[].text - el run numérico de 4 dígitos es el año
-        let runs = dig(shelf, ["subtitle", "runs"]) as? [[String: Any]] ?? []
+    /// Año: primer run de `subtitle.runs` con 4 dígitos entre 1900 y 2100.
+    /// `runs[0]` es el tipo ("Álbum"), por eso se barre la lista completa.
+    private static func extractAlbumYear(from header: [String: Any]) -> String? {
+        let runs = dig(header, ["subtitle", "runs"]) as? [[String: Any]] ?? []
         for run in runs {
-            let text = run["text"] as? String ?? ""
-            // Año de 4 dígitos entre 1900 y 2100
-            if text.range(of: #"^\d{4}$"#, options: .regularExpression) != nil {
-                return text
-            }
+            guard let text = run["text"] as? String else { continue }
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.range(of: #"^\d{4}$"#, options: .regularExpression) != nil,
+                let value = Int(trimmed), (1900...2100).contains(value) else { continue }
+            return trimmed
         }
         return nil
     }
 
-    private static func extractAlbumTrackCount(from shelf: [String: Any]) -> Int? {
-        // Ruta: musicShelfRenderer.secondSubtitle.runs[].text - ej. "14 canciones"
-        let runs = dig(shelf, ["secondSubtitle", "runs"]) as? [[String: Any]] ?? []
-        guard let text = runs.first?["text"] as? String else { return nil }
-        return intValue(text)  // reutiliza la utilidad de JSONPath.swift
+    /// Número de pistas desde `secondSubtitle.runs[0].text`
+    /// (p. ej. "14 canciones" → 14). Sin dígitos válidos, `nil`.
+    private static func extractAlbumTrackCount(from header: [String: Any]) -> Int? {
+        guard let text = dig(header, ["secondSubtitle", "runs", 0, "text"]) as? String else {
+            return nil
+        }
+        let digits = text.prefix(while: \.isNumber)
+        guard let count = Int(digits), count > 0 else { return nil }
+        return count
     }
 
-    private static func extractAlbumDuration(from shelf: [String: Any]) -> TimeInterval? {
-        // La duración total del álbum viene del secondSubtitle, ej. "1 hora y 1 minuto"
-        // Simplificado: devolvemos nil y las pistas individuales tienen su duración
-        let runs = dig(shelf, ["secondSubtitle", "runs"]) as? [[String: Any]] ?? []
-        guard let text = runs.first?["text"] as? String else { return nil }
-        // Por ahora retornar nil; la duración se calcula de las pistas
-        return nil
-    }
-
-    private static func extractAlbumThumbnail(from shelf: [String: Any]) -> URL? {
-        // Ruta: musicShelfRenderer.thumbnail.musicThumbnailRenderer.thumbnail.thumbnails[] (usar la mayor)
-        let thumbnails = dig(shelf, [
+    /// Portada: thumbnail de mayor `width` dentro de la cabecera.
+    private static func extractAlbumThumbnail(from header: [String: Any]) -> URL? {
+        let thumbnails = dig(header, [
             "thumbnail", "musicThumbnailRenderer", "thumbnail", "thumbnails"
         ]) as? [[String: Any]] ?? []
         guard !thumbnails.isEmpty else { return nil }
-        // Seleccionar la de mayor área
         let best = thumbnails.max { lhs, rhs in
-            let lhsArea = intValue(lhs["width"]) * intValue(lhs["height"])
-            let rhsArea = intValue(rhs["width"]) * intValue(rhs["height"])
-            return lhsArea < rhsArea
+            intValue(lhs["width"]) < intValue(rhs["width"])
         }
         guard let urlString = best?["url"] as? String else { return nil }
         return URL(string: urlString)
-    }
-
-    private static func extractAlbumDescription(from shelf: [String: Any]) -> String? {
-        // Ruta: musicShelfRenderer.description.musicDescriptionShelfRenderer.description.runs[].text
-        let desc = dig(shelf, [
-            "description", "musicDescriptionShelfRenderer", "description", "runs"
-        ]) as? [[String: Any]] ?? []
-        return desc.first?["text"] as? String
     }
 
     // Helper: extraer browseId de la shelf

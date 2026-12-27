@@ -11,6 +11,20 @@ import Foundation
     #expect(!tracks.isEmpty)
 }
 
+@Test func albumParserReadsHeaderFromFixture() throws {
+    let url = try #require(Bundle.module.url(forResource: "album", withExtension: "json", subdirectory: "Fixtures"))
+    let data = try Data(contentsOf: url)
+    let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    let album = try #require(AlbumParser.parse(from: json))
+    // Valores verificados directamente en album.json:
+    // title.runs[0] = "Discovery", straplineTextOne.runs[0] = "Daft Punk",
+    // subtitle.runs = ["Álbum", " • ", "2001"], secondSubtitle.runs[0] = "14 canciones".
+    #expect(album.title == "Discovery")
+    #expect(album.artist == "Daft Punk")
+    #expect(album.year == "2001")
+    #expect(album.trackCount == 14)
+}
+
 @Test func artistParserReadsNameFromHeader() throws {
     let url = try #require(Bundle.module.url(forResource: "artist", withExtension: "json", subdirectory: "Fixtures"))
     let data = try Data(contentsOf: url)

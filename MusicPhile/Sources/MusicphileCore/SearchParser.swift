@@ -45,6 +45,130 @@ enum SearchParser {
         return (tracks, skipped)
     }
 
+    // MARK: - Resultados clasificados por tipo
+
+    /// Valida la forma de una respuesta de búsqueda y clasifica sus filas por
+    /// tipo (canción/álbum/playlist). Con `allowEmpty`, una lista vacía es
+    /// válida (filtros activos); si no, lanza `noResults` como `searchResult`.
+    static func itemsResult(
+        from json: [String: Any],
+        query: String,
+        allowEmpty: Bool = false
+    ) throws -> (items: [SearchItem], skipped: Int) {
+        guard let contents = json["contents"] as? [String: Any] else {
+            throw MusicphileError.unexpectedResponse.logged(
+                originalCode: "missingContents",
+                context: "searchParser"
+            )
+        }
+
+        let recognizedContents = contents.isEmpty
+            || contents["tabbedSearchResultsRenderer"] is [String: Any]
+            || contents["sectionListRenderer"] is [String: Any]
+        guard recognizedContents else {
+            throw MusicphileError.unexpectedResponse.logged(
+                originalCode: "unexpectedContentsShape",
+                context: "searchParser"
+            )
+        }
+
+        let result = items(from: json)
+        if result.items.isEmpty && !allowEmpty {
+            throw MusicphileError.noResults(query: query).logged(
+                originalCode: "emptyResult",
+                context: "searchParser"
+            )
+        }
+        return result
+    }
+
+    /// Clasifica cada `musicResponsiveListItemRenderer` de la respuesta.
+    ///
+    /// Reglas verificadas contra `Fixtures/search.json` y búsquedas reales
+    /// (26/12/2026, ver docs/innertube.md):
+    /// - Álbum/playlists/artista llevan `navigationEndpoint.browseEndpoint`
+    ///   a nivel de fila; los álbumes traen browseId «MPREb_...» y las
+    ///   playlists «VL...».
+    /// - Las canciones no tienen navegación a nivel de fila; su videoId está
+    ///   en `playlistItemData` o en el overlay de reproducción.
+    /// - Las filas de artista (y cualquier otro tipo sin categoría en la
+    ///   interfaz) se cuentan en `skipped`.
+    static func items(from json: [String: Any]) -> (items: [SearchItem], skipped: Int) {
+        let renderers = Self.findAll(key: "musicResponsiveListItemRenderer", in: json)
+            .compactMap { $0 as? [String: Any] }
+
+        var items: [SearchItem] = []
+        var seenIDs: Set<String> = []
+        var skipped = 0
+        for renderer in renderers {
+            guard let item = parseTypedItem(renderer) else {
+                skipped += 1
+                continue
+            }
+            // La misma canción puede venir en la tarjeta superior y en la
+            // lista; se conserva la primera aparición.
+            let dedupeKey = "\(item.kind.rawValue):\(item.id)"
+            guard seenIDs.insert(dedupeKey).inserted else {
+                continue
+            }
+            items.append(item)
+        }
+        return (items, skipped)
+    }
+
+    private static func parseTypedItem(_ renderer: [String: Any]) -> SearchItem? {
+        // 1. Navegación a nivel de fila: álbumes, playlists y artistas.
+        if let browse = dig(renderer, ["navigationEndpoint", "browseEndpoint"]) as? [String: Any] {
+            let rawBrowseId = browse["browseId"] as? String
+            let browseId = (rawBrowseId?.isEmpty == false) ? rawBrowseId : nil
+            let pageType = ((dig(browse, [
+                "browseEndpointContextSupportedConfigs",
+                "browseEndpointContextMusicConfig", "pageType"
+            ]) as? String)?.uppercased()) ?? ""
+
+            if browseId?.hasPrefix("MPREb_") == true || pageType.contains("ALBUM") {
+                // Sin browseId (respuestas sanitizadas) el item se muestra
+                // como texto; el id de lista usa el título como respaldo.
+                let id = browseId ?? "album-\(extractTitle(from: renderer))"
+                return typedItem(id: id, kind: .album, browseId: browseId, renderer: renderer)
+            }
+            if browseId?.hasPrefix("VL") == true || pageType.contains("PLAYLIST") {
+                let id = browseId ?? "playlist-\(extractTitle(from: renderer))"
+                return typedItem(id: id, kind: .playlist, browseId: browseId, renderer: renderer)
+            }
+            // Artistas y otros tipos sin categoría en la interfaz.
+            return nil
+        }
+
+        // 2. Canción: videoId en playlistItemData o en el overlay.
+        if let videoId = extractVideoId(from: renderer), !videoId.isEmpty {
+            return SearchItem(
+                id: videoId,
+                kind: .song,
+                title: extractTitle(from: renderer),
+                artist: extractArtist(from: renderer),
+                thumbnailURL: extractThumbnailURL(from: renderer)
+            )
+        }
+        return nil
+    }
+
+    private static func typedItem(
+        id: String,
+        kind: SearchItemKind,
+        browseId: String?,
+        renderer: [String: Any]
+    ) -> SearchItem {
+        SearchItem(
+            id: id,
+            kind: kind,
+            title: extractTitle(from: renderer),
+            artist: extractArtist(from: renderer),
+            thumbnailURL: extractThumbnailURL(from: renderer),
+            browseId: browseId
+        )
+    }
+
     /// Valida la estructura de una respuesta de búsqueda antes de decidir si
     /// está vacía. Un JSON válido sin pistas produce `noResults`; una respuesta
     /// con forma inesperada produce `unexpectedResponse`.

@@ -31,6 +31,47 @@ Se guardó la respuesta real en `Tests/MusicphileCoreTests/Fixtures/search.json`
 - `channelId` y `browseId` (identificadores de canal/cuenta).
 - Cualquier query string de URLs que pudiera contener tokens o parámetros de sesión.
 
+### Filtros de búsqueda (`params`)
+
+**Fuente:** `chipCloudRenderer` del header de la respuesta de `/search`
+(`Fixtures/search.json`, consulta «daft punk», 26/12/2026). Cada chip trae
+`navigationEndpoint.searchEndpoint` con `query` y `params`. Para filtrar, se
+envía el valor en el campo `params` de nivel superior del cuerpo del
+`POST /search` (junto a `query` y `context`).
+
+| Chip (filtro de la app) | `params` observado |
+|---|---|
+| Todo (sin filtro) | _(no se envía `params`)_ |
+| Canciones | `EgWKAQIIAWoSEAUQAxAOEAkQChAEEBAQFRAR` |
+| Álbumes | `EgWKAQIYAWoSEAUQAxAOEAkQChAEEBAQFRAR` |
+| Playlists («Listas de reproducción destacadas») | `EgeKAQQoADgBahIQBRADEA4QCRAKEAQQEBAVEBE%3D` |
+| Listas de la comunidad (no usado en la app) | `EgeKAQQoAEABahIQBRADEA4QCRAKEAQQEBAVEBE%3D` |
+
+Notas verificadas el 26/12/2026 con búsquedas reales (`python3`, perfil
+WEB_REMIX, consulta «michael jackson»):
+
+- Los `params` de cada chip varían según la consulta/sesión (el sufijo
+  cambia; p. ej. Canciones para «michael jackson»:
+  `EgWKAQIIAWoSEAUQEBADEAQQCRAKEA4QFRAR`). Aun así, los `params` del fixture
+  (consulta «daft punk») filtraron correctamente los resultados de otra
+  consulta: se usaron los valores del fixture en el código porque son los
+  versionados y se verificó su funcionamiento cruzado.
+- El tipo de filtro se codifica en el prefijo protobuf del `params`
+  (Canciones `…0801…`, Álbumes `…1801…` dentro del campo 17); el sufijo
+  es una lista de valores que cambia por consulta y no altera el filtrado.
+- Respuesta con filtro activo: `tabbedSearchResultsRenderer` con una sola
+  sección `musicShelfRenderer` titulada «Canciones», «Álbumes» o «Listas de
+  reproducción destacadas». Estructura de fila por tipo:
+  - **Canción:** sin `navigationEndpoint` a nivel de fila; `videoId` en
+    `playlistItemData` o en el `watchEndpoint` del overlay de reproducción.
+  - **Álbum:** `navigationEndpoint.browseEndpoint` a nivel de fila con
+    `browseId` «MPREb_...» y `pageType = MUSIC_PAGE_TYPE_ALBUM`; título en
+    `flexColumns[0]` y «Álbum • artista • año» en `flexColumns[1]`.
+  - **Playlist:** `navigationEndpoint.browseEndpoint` a nivel de fila con
+    `browseId` «VL...» y `pageType = MUSIC_PAGE_TYPE_PLAYLIST`.
+  - **Artista / canal de usuario / pódcast:** `browseEndpoint` a nivel de
+    fila con esos `pageType`; sin categoría en la interfaz (se descartan).
+
 ## Player (`/player`)
 
 - **Endpoint:** `POST https://music.youtube.com/youtubei/v1/player?prettyPrint=false`

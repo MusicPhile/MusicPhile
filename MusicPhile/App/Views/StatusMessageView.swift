@@ -33,11 +33,11 @@ struct StatusMessageView: View {
         self.action = nil
     }
 
-    init(info message: String) {
+    init(info message: String, actionTitle: String? = nil, action: (() -> Void)? = nil) {
         self.content = .info(message)
         self.prefix = ""
-        self.actionTitle = nil
-        self.action = nil
+        self.actionTitle = actionTitle
+        self.action = action
     }
 
     var body: some View {

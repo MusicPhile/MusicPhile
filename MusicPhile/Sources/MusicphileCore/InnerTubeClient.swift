@@ -94,7 +94,18 @@ public actor InnerTubeClient {
         #endif
     }
 
-    public func search(_ query: String) async throws -> (tracks: [Track], skipped: Int) {
+    /// Busca y clasifica los resultados por tipo (canción/álbum/playlist).
+    ///
+    /// - Parameter filter: filtro opcional; `nil` o `.all` es la búsqueda
+    ///   completa. Los `params` de cada filtro son valores reales documentados
+    ///   en docs/innertube.md.
+    /// - Con filtro activo, una lista vacía es un resultado válido (la
+    ///   interfaz muestra «No encontramos <tipo>…»); sin filtro se mantiene
+    ///   el comportamiento de lanzar `.noResults`.
+    public func search(
+        _ query: String,
+        filter: SearchFilter? = nil
+    ) async throws -> (items: [SearchItem], skipped: Int) {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             throw MusicphileError.noResults(query: trimmed).logged(
@@ -104,8 +115,40 @@ public actor InnerTubeClient {
         }
 
         do {
-            let json = try await post("search", body: ["query": trimmed], using: profile)
-            return try SearchParser.searchResult(from: json, query: trimmed)
+            var body: [String: Any] = ["query": trimmed]
+            if let params = filter?.params {
+                body["params"] = params
+            }
+            let json = try await post("search", body: body, using: profile)
+            return try SearchParser.itemsResult(
+                from: json,
+                query: trimmed,
+                allowEmpty: filter != nil
+            )
+        } catch {
+            throw mappedError(error)
+        }
+    }
+
+    /// Carga un catálogo vía `/browse` (p. ej. un álbum con `browseId`
+    /// «MPREb_...», verificado en docs/innertube.md). Devuelve la respuesta
+    /// cruda; el parseo corresponde a `AlbumParser`.
+    ///
+    /// Es `nonisolated` porque `[String: Any]` no es `Sendable` y el valor
+    /// debe poder llegar al llamador: `post` y `mappedError` tampoco tocan
+    /// estado mutable del actor (sólo `let` de tipos `Sendable`), así que
+    /// la respuesta se construye fuera de su dominio de aislamiento.
+    public nonisolated func browseAlbum(browseId: String) async throws -> [String: Any] {
+        let trimmed = browseId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            throw MusicphileError.unexpectedResponse.logged(
+                originalCode: "emptyBrowseId",
+                context: "browseAlbum"
+            )
+        }
+
+        do {
+            return try await post("browse", body: ["browseId": trimmed], using: profile)
         } catch {
             throw mappedError(error)
         }
@@ -173,7 +216,8 @@ public actor InnerTubeClient {
 
     /// Traduce cualquier fallo público a `MusicphileError`. La cancelación se
     /// propaga como `CancellationError` para que la interfaz no muestre un error.
-    private func mappedError(_ error: Error) -> any Error {
+    /// No usa estado mutable del actor, por eso puede ser `nonisolated`.
+    private nonisolated func mappedError(_ error: Error) -> any Error {
         if Task.isCancelled || error is CancellationError {
             return CancellationError()
         }
@@ -186,7 +230,11 @@ public actor InnerTubeClient {
         return MusicphileError(from: error)
     }
 
-    private func post(_ endpoint: String, body: [String: Any], using profile: ClientProfile) async throws -> [String: Any] {
+    /// Ejecuta un POST contra InnerTube y devuelve el JSON decodeado.
+    /// Sólo usa `let` inmutables de tipos `Sendable` (`session`, `profile`,
+    /// `base`, `debugLogging`), por eso es `nonisolated`: el resultado puede
+    /// entregarse a dominios de llamada no aislados sin violar Sendable.
+    private nonisolated func post(_ endpoint: String, body: [String: Any], using profile: ClientProfile) async throws -> [String: Any] {
         var payload = body
         var client: [String: Any] = [
             "clientName": profile.clientName,
