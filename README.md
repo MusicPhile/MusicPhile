@@ -1,4 +1,4 @@
-# Musicphile
+<h1 align="center">Musicphile</h1>
 
 **A lightweight, native macOS client for YouTube Music.**
 
