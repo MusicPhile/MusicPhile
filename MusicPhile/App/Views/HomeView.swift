@@ -22,7 +22,7 @@ struct HomeContentView: View {
             .frame(maxWidth: .infinity, minHeight: 140)
         case .loaded:
             if library.homeSections.isEmpty {
-                StatusMessageView(info: "No hay secciones para mostrar.")
+                StatusMessageView(info: "No hay contenido disponible por ahora.")
                     .frame(maxWidth: .infinity, minHeight: 140)
             } else {
                 ScrollView {
@@ -31,6 +31,7 @@ struct HomeContentView: View {
                             HomeSectionRow(section: section, playback: playback)
                         }
                     }
+                    .padding(.horizontal, 24)
                     .padding(.bottom, 12)
                 }
             }
@@ -38,28 +39,24 @@ struct HomeContentView: View {
     }
 }
 
+/// Fila horizontal de una sección de inicio. Usa `HorizontalShelf` para el
+/// desplazamiento con clic en los bordes.
 private struct HomeSectionRow: View {
     let section: HomeSection
     let playback: PlaybackService
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(section.title)
-                .font(.headline)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(Array(section.items.enumerated()), id: \.offset) { _, item in
-                        itemView(item)
-                    }
-                }
-                .padding(.vertical, 2)
-            }
+        HorizontalShelf(
+            title: section.title,
+            items: section.items,
+            onSeeAll: nil
+        ) { item in
+            homeItemCell(item)
         }
     }
 
     @ViewBuilder
-    private func itemView(_ item: CarouselItem) -> some View {
+    private func homeItemCell(_ item: CarouselItem) -> some View {
         let cell = CoverCell(
             title: item.title,
             subtitle: item.subtitle ?? "",
@@ -68,12 +65,20 @@ private struct HomeSectionRow: View {
 
         switch item.type {
         case .track:
-            Button {
-                play(item)
-            } label: {
+            // Solo navegable si tiene identificador (videoId o browseId).
+            // Los mixes de "Mixes de canciones" no traen identificador
+            // utilizable (ni browseId, ni playlistId, ni videoId) y se
+            // muestran como celda sin acción.
+            if !item.id.isEmpty {
+                Button {
+                    play(item)
+                } label: {
+                    cell
+                }
+                .buttonStyle(.plain)
+            } else {
                 cell
             }
-            .buttonStyle(.plain)
         case .album:
             if let browseId = item.browseId {
                 NavigationLink(value: AlbumRoute(browseId: browseId)) {
@@ -84,7 +89,14 @@ private struct HomeSectionRow: View {
                 cell
             }
         case .playlist:
-            if let browseId = item.browseId {
+            // Sólo se abre como detalle de playlist cuando trae un browseId
+            // real de playlist (prefijo «VL»). Los mezclas/inicio de radio
+            // desde Inicio sólo traen `watchEndpoint.playlistId` (p. ej.
+            // «RDAMVM…», sin «VL»); abrir esas identificaciones como playlist
+            // hace que `/browse` falle y se muestre «No encontramos datos».
+            // Se dejan como celda sin navegación hasta que exista un flujo de
+            // reproducción de mezclas (pendiente).
+            if let browseId = item.browseId, browseId.hasPrefix("VL") {
                 NavigationLink(value: PlaylistRoute(browseId: browseId)) {
                     cell
                 }

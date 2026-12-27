@@ -21,60 +21,72 @@ struct SpikeView: View {
     @State private var selection: SidebarSection? = .home
     @State private var path = NavigationPath()
     @State private var library = LibraryModel()
-    @State private var query = "Michael Jackson"
-    @FocusState private var isSearchFieldFocused: Bool
+    @State private var query = ""
     @State private var searchState: SearchScreenState = .idle
     @State private var searchTask: Task<Void, Never>?
     /// Consulta de los resultados mostrados, para los mensajes de vacío.
     @State private var lastQuery = ""
     @State private var isQueuePresented = false
     @State private var isWelcomePresented = false
+    @State private var windowWidth: CGFloat = 0
     private static let searchLogger = Logger(subsystem: "com.musicphile", category: "search")
 
     var body: some View {
-        NavigationSplitView(columnVisibility: .constant(.all)) {
-            Sidebar(selection: $selection)
-        } detail: {
-            detailContent
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .overlay(alignment: .bottom) {
-                    BottomPlayerBar(playback: playback, isQueuePresented: $isQueuePresented)
-                }
-                .inspector(isPresented: $isQueuePresented) {
-                    QueueView(playback: playback)
-                        .frame(minWidth: 300, minHeight: 420)
-                }
-        }
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                toolbarSearchField
+        GeometryReader { geo in
+            NavigationSplitView(columnVisibility: .constant(.all)) {
+                Sidebar(selection: $selection)
+            } detail: {
+                detailContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .overlay(alignment: .bottom) {
+                        BottomPlayerBar(playback: playback, isQueuePresented: $isQueuePresented)
+                    }
+                    .inspector(isPresented: $isQueuePresented) {
+                        Group {
+                            QueueView(playback: playback)
+                                .frame(minWidth: 300, minHeight: 420)
+                        }
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .animation(.easeOut(duration: 0.25), value: isQueuePresented)
+                    }
             }
-        }
-        .toolbar(removing: .sidebarToggle)
-        .toolbarBackground(.hidden, for: .windowToolbar)
-        .background(WindowTitlebarConfigurator().frame(width: 0, height: 0))
-        .navigationTitle("")
-        .frame(minWidth: 900, minHeight: 600)
-        .task {
-            await loadCatalog()
-        }
-        .task {
-            await prepareWelcome()
-        }
-        .sheet(isPresented: $isWelcomePresented, onDismiss: {
-            AppState.shared.markWelcomeSeen()
-        }) {
-            WelcomeView(appState: AppState.shared)
-        }
-        .onChange(of: query) { _, newValue in
-            handleQueryChange(newValue)
-        }
-        .onChange(of: selection) { _, _ in
-            path = NavigationPath()
-        }
-        .onDisappear {
-            searchTask?.cancel()
-            searchTask = nil
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    toolbarSearchField
+                }
+            }
+            .toolbar(removing: .sidebarToggle)
+            .toolbarBackground(.hidden, for: .windowToolbar)
+            .background(WindowTitlebarConfigurator().frame(width: 0, height: 0))
+            .navigationTitle("")
+            .frame(minWidth: 900, minHeight: 600)
+            .task {
+                await loadCatalog()
+            }
+            .task {
+                await prepareWelcome()
+            }
+            .sheet(isPresented: $isWelcomePresented, onDismiss: {
+                AppState.shared.markWelcomeSeen()
+            }) {
+                WelcomeView(appState: AppState.shared)
+            }
+            .onChange(of: query) { _, newValue in
+                handleQueryChange(newValue)
+            }
+            .onChange(of: selection) { _, _ in
+                path = NavigationPath()
+            }
+            .onDisappear {
+                searchTask?.cancel()
+                searchTask = nil
+            }
+            .onAppear {
+                windowWidth = geo.size.width
+            }
+            .onChange(of: geo.size.width) { _, newValue in
+                windowWidth = newValue
+            }
         }
     }
 
@@ -130,42 +142,15 @@ struct SpikeView: View {
         }
     }
 
+    @ViewBuilder
     private var toolbarSearchField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
-
-            ZStack(alignment: .center) {
-                if query.isEmpty && !isSearchFieldFocused {
-                    Text("MusicPhile")
-                        .font(.headline)
-                        .foregroundStyle(.secondary)
-                        .allowsHitTesting(false)
-                }
-                TextField("", text: $query, prompt: Text(""))
-                    .textFieldStyle(.plain)
-                    .font(.body)
-                    .focused($isSearchFieldFocused)
-                    .onSubmit { submitSearch() }
-                    .accessibilityLabel("Buscar")
-            }
-
-            if !query.isEmpty {
-                Button {
-                    query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Borrar búsqueda")
-            }
-        }
-        .padding(.horizontal, 10)
-        .frame(width: 420, height: 30)
-        .background(Color.secondary.opacity(0.14), in: Capsule())
+        let fieldWidth = windowWidth < 1000 ? 480.0 : 560.0
+        ToolbarSearchField(
+            query: $query,
+            width: fieldWidth,
+            onSubmit: submitSearch,
+            onQueryChange: handleQueryChange
+        )
     }
 
     @ViewBuilder
@@ -252,6 +237,60 @@ struct SpikeView: View {
                 guard !Task.isCancelled else { return }
                 searchState = .failed(MusicphileError(from: error, query: requestedQuery))
             }
+        }
+    }
+}
+
+/// Campo de búsqueda de la barra superior como vista independiente para que
+/// mantenga su instancia (y el foco del teclado) cuando `SpikeView` se
+/// reconstruye por cada cambio de `query`. Sin esto, el `TextField` pierde el
+/// foco al escribir y solo permite introducir letra por letra.
+struct ToolbarSearchField: View {
+    @Binding var query: String
+    @FocusState private var isFocused: Bool
+    let width: CGFloat
+    let onSubmit: () -> Void
+    let onQueryChange: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+
+            ZStack(alignment: .center) {
+                if query.isEmpty && !isFocused {
+                    Text("MusicPhile")
+                        .font(.headline)
+                        .foregroundStyle(.secondary)
+                        .allowsHitTesting(false)
+                }
+                TextField("", text: $query, prompt: Text(""))
+                    .id("toolbarSearchTextField")
+                    .textFieldStyle(.plain)
+                    .font(.body)
+                    .focused($isFocused)
+                    .onSubmit { onSubmit() }
+                    .accessibilityLabel("Buscar")
+                    .transaction { $0.disablesAnimations = true }
+            }
+
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Borrar búsqueda")
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(width: width, height: 34)
+        .onChange(of: query) { _, newValue in
+            onQueryChange(newValue)
         }
     }
 }

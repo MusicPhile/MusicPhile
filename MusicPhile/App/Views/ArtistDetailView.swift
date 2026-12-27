@@ -15,6 +15,16 @@ struct ArtistDetailView: View {
     @State private var loadState: LoadState = .loading
     @State private var reloadID = 0
     @State private var isDescriptionExpanded = false
+    /// Endpoint de la página completa de discografía (estante «Álbumes» → «Más»),
+    /// extraído de la respuesta `/browse` del artista.
+    @State private var albumsBrowseId: String?
+    @State private var albumsParams: String?
+    /// Navegación a las vistas de "ver todo" del artista.
+    @State private var showTopSongs = false
+    @State private var showAlbumsPage = false
+    /// Canciones del artista leídas directamente del parser (no de la
+    /// biblioteca filtrada, que puede estar vacía si no hubo catálogo inicial).
+    @State private var artistSongs: [Track] = []
 
     private enum LoadState {
         case loading
@@ -29,6 +39,23 @@ struct ArtistDetailView: View {
             .animation(.easeOut(duration: 0.25), value: loadPhase)
             .task(id: reloadID) {
                 await loadArtist()
+            }
+            .navigationDestination(isPresented: $showTopSongs) {
+                ArtistTopSongsView(
+                    client: client,
+                    playback: playback,
+                    libraryStore: libraryStore,
+                    artistName: name,
+                    songs: artistSongs
+                )
+            }
+            .navigationDestination(isPresented: $showAlbumsPage) {
+                ArtistAlbumsView(
+                    client: client,
+                    artistName: name,
+                    browseId: albumsBrowseId ?? "",
+                    params: albumsParams ?? ""
+                )
             }
     }
 
@@ -134,21 +161,7 @@ struct ArtistDetailView: View {
                 if songs.isEmpty {
                     StatusMessageView(info: "Este artista no tiene canciones disponibles.")
                 } else {
-                    TrackTable(
-                        tracks: songs,
-                        currentTrackID: playback.nowPlaying?.id,
-                        currentDuration: playback.duration,
-                        onPlay: { index, _ in
-                            guard songs.indices.contains(index) else { return }
-                            Task { await playback.play(songs, startingAt: index) }
-                        },
-                        onPlayNext: { playback.playNext($0) },
-                        onAddToQueue: { playback.addToQueue($0) },
-                        likedTrackIDs: likedTrackIDs,
-                        onToggleLike: { track in
-                            libraryStore.toggleLike(track)
-                        }
-                    )
+                    topSongsSection(likedTrackIDs: likedTrackIDs)
                 }
 
                 if !artist.albums.isEmpty {
@@ -160,24 +173,22 @@ struct ArtistDetailView: View {
     }
 
     private func albumsSection(_ albums: [CarouselItem]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Álbumes")
-                .font(.headline)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(Array(albums.enumerated()), id: \.offset) { _, album in
-                        if let browseId = album.browseId {
-                            NavigationLink(value: AlbumRoute(browseId: browseId)) {
-                                albumCard(album)
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            albumCard(album)
-                        }
-                    }
+        HorizontalShelf(
+            title: "Álbumes",
+            items: albums,
+            onSeeAll: {
+                if albumsBrowseId != nil, albumsParams != nil {
+                    showAlbumsPage = true
                 }
-                .padding(.vertical, 2)
+            }
+        ) { album in
+            if let browseId = album.browseId {
+                NavigationLink(value: AlbumRoute(browseId: browseId)) {
+                    albumCard(album)
+                }
+                .buttonStyle(.plain)
+            } else {
+                albumCard(album)
             }
         }
     }
@@ -203,6 +214,43 @@ struct ArtistDetailView: View {
         }
         .frame(width: 150, alignment: .leading)
         .contentShape(Rectangle())
+    }
+
+    /// Cabecera «Top canciones» con las primeras 5 pistas y enlace a la lista
+    /// completa (`ArtistTopSongsView`).
+    @ViewBuilder
+    private func topSongsSection(likedTrackIDs: Set<String>) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("Top canciones")
+                    .font(.title2)
+                Image(systemName: "chevron.right")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                showTopSongs = true
+            }
+
+            let visibleSongs = Array(artistSongs.prefix(5))
+            TrackTable(
+                tracks: visibleSongs,
+                currentTrackID: playback.nowPlaying?.id,
+                currentDuration: playback.duration,
+                onPlay: { index, _ in
+                    guard visibleSongs.indices.contains(index) else { return }
+                    Task { await playback.play(visibleSongs, startingAt: index) }
+                },
+                onPlayNext: { playback.playNext($0) },
+                onAddToQueue: { playback.addToQueue($0) },
+                likedTrackIDs: likedTrackIDs,
+                onToggleLike: { track in
+                    libraryStore.toggleLike(track)
+                }
+            )
+        }
     }
 
     /// Pide una imagen de 544 × 544 solo a Google (`lh3.googleusercontent.com`)
@@ -241,6 +289,13 @@ struct ArtistDetailView: View {
                 loadState = .empty
                 return
             }
+            // Guardar el destino de discografía del estante «Álbumes» para el
+            // enlace «Ver todo».
+            if let endpoint = Self.albumsDiscographyEndpoint(from: json) {
+                albumsBrowseId = endpoint.browseId
+                albumsParams = endpoint.params
+            }
+            artistSongs = artist.topSongs
             loadState = .loaded(artist)
         } catch is CancellationError {
             return
@@ -251,5 +306,50 @@ struct ArtistDetailView: View {
             guard !Task.isCancelled else { return }
             loadState = .failed(MusicphileError(from: error))
         }
+    }
+
+    // MARK: - Destino de discografía del artista
+
+    /// Extrae el `browseId` y `params` del botón «Más» del estante «Álbumes»
+    /// de la respuesta `/browse` del artista. Ese endpoint abre la página
+    /// completa de discografía (usado por el enlace «Ver todo»).
+    private static func albumsDiscographyEndpoint(from json: [String: Any]) -> (browseId: String, params: String)? {
+        guard let contents = json["contents"] as? [String: Any],
+            let sections = dig(contents, [
+                "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content",
+                "sectionListRenderer", "contents"
+            ]) as? [[String: Any]] else { return nil }
+
+        for section in sections {
+            guard let shelf = section["musicCarouselShelfRenderer"] as? [String: Any],
+                let header = shelf["header"] as? [String: Any],
+                let basic = header["musicCarouselShelfBasicHeaderRenderer"] as? [String: Any],
+                let runs = basic["title"] as? [String: Any],
+                let titleRuns = runs["runs"] as? [[String: Any]],
+                let title = titleRuns.first?["text"] as? String,
+                title == "Álbumes",
+                let moreContent = header["moreContentButton"] as? [String: Any],
+                let endpoint = dig(moreContent, [
+                    "buttonRenderer", "navigationEndpoint", "browseEndpoint"
+                ]) as? [String: Any],
+                let bid = endpoint["browseId"] as? String, !bid.isEmpty,
+                let params = endpoint["params"] as? String, !params.isEmpty else { continue }
+            return (bid, params)
+        }
+        return nil
+    }
+
+    private static func dig(_ value: Any?, _ path: [Any]) -> Any? {
+        var current = value
+        for key in path {
+            if let k = key as? String, let dict = current as? [String: Any] {
+                current = dict[k]
+            } else if let i = key as? Int, let array = current as? [Any], array.indices.contains(i) {
+                current = array[i]
+            } else {
+                return nil
+            }
+        }
+        return current
     }
 }

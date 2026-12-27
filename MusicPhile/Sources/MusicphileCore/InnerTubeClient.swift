@@ -314,6 +314,28 @@ public actor InnerTubeClient {
         }
     }
 
+    /// Abre la página de discografía completa de un artista (p. ej. el destino
+    /// del botón «Más» del estante «Álbumes»).
+    ///
+    /// - Parameters:
+    ///   - browseId: identificador de navegación del destino de discografía.
+    ///   - params: parámetros de navegación asociados a ese destino.
+    public nonisolated func browseArtistAlbums(browseId: String, params: String) async throws -> [String: Any] {
+        let trimmed = browseId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            throw MusicphileError.unexpectedResponse.logged(
+                originalCode: "emptyBrowseId",
+                context: "browseArtistAlbums"
+            )
+        }
+
+        do {
+            return try await post("browse", body: ["browseId": trimmed, "params": params], using: profile)
+        } catch {
+            throw mappedError(error)
+        }
+    }
+
     public func resolveStream(for videoId: String) async throws -> ResolvedAudioStream {
         do {
             let json = try await post("player", body: [

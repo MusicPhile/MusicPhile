@@ -28,6 +28,12 @@ public enum HomeParser {
         let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return nil }
 
+        // Descarta la sección de mezclas de Inicio ("Mixes de canciones"):
+        // sus items no traen browseId ni videoId utilizable, así que no se
+        // pueden reproducir ni abrir como playlist desde InnerTube. Se omite
+        // la sección completa en lugar de mostrar celdas sin acción.
+        guard title != "Mixes de canciones" else { return nil }
+
         // Items del carrusel. Si contents está vacío, la sección se devuelve con
         // items vacíos (no nil). Los items sin título se omiten (skipped).
         let itemsContent = carousel["contents"] as? [[String: Any]] ?? []

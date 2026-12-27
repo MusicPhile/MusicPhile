@@ -49,7 +49,7 @@ struct PlaylistDetailView: View {
             .transition(.opacity)
         case .empty:
             StatusMessageView(
-                info: "No encontramos datos para esta playlist.",
+                info: "Esta lista no está disponible.",
                 actionTitle: "Reintentar"
             ) { reloadID += 1 }
             .transition(.opacity)

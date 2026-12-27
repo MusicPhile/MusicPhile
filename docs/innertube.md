@@ -348,3 +348,34 @@ Se guardaron en `Tests/MusicphileCoreTests/Fixtures/{album,artist,playlist,home}
 - Se conservaron los `browseId` públicos de álbumes (`MPREb_...`), artistas (`UC...` con `pageType = MUSIC_PAGE_TYPE_ARTIST`) y playlists (`VL...`).
 - Los query strings de URLs de imágenes (`i.ytimg.com`, `*.googleusercontent.com`, `*.ggpht.com`) se eliminaron; las URLs canónicas públicas de playlist conservan su `?list=...`.
 - Comprobación: `grep -rniE "cookie|session|token|account|auth|visitorData|responseContext|trackingParams|clickTrackingParams|playbackTracking|feedbackToken|channelIds?|userId|accountId" album.json artist.json playlist.json home.json` no devuelve coincidencias.
+
+## Inicio: mezclas vs. playlists (bloque 1)
+
+En `Fixtures/home.json`, el carrusel «Mixes de canciones» (`contents[0].musicCarouselShelfRenderer`) está formado por 20 `musicResponsiveListItemRenderer`. Cada elemento:
+
+- **NO tiene** `navigationEndpoint.browseEndpoint.browseId`.
+- **NO tiene** `navigationEndpoint.watchEndpoint.playlistId`.
+- **NO tiene** `navigationEndpoint.watchEndpoint.videoId`.
+- Tiene `title` vacío (`""`).
+
+Por tanto, **0 de 20 items** tienen un identificador utilizable. La sección «Mixes de canciones» se descarta por completo en `HomeParser` antes de construir el resultado: no se renderizan sus items, no hay enlace ni acción asociada.
+
+> **Nota:** Los mixes de Inicio (`RDAMVM`, `RDTMAK`) no se reproducen desde InnerTube; se omiten.
+
+El carrusel «Temas relajantes» (`contents[1]`) sí trae playlists reales con `navigationEndpoint.browseEndpoint.browseId` (`VLRDCLAK5uy_…`, `pageType = MUSIC_PAGE_TYPE_PLAYLIST`) y esas sí se abren como playlist.
+
+## Top canciones de artista: «Ver todo» (bloque 3)
+
+En `Fixtures/artist.json`, la sección `[0]` «Canciones más escuchadas» es un `musicShelfRenderer` con las canciones del artista. **No trae** `moreContentButton` ni ningún endpoint de paginación para «ver todas» las canciones. Por tanto no existe un `params` de «Ver todo» de canciones en el fixture; no se implementa paginación en esta tarea (`// TODO: paginación de canciones del artista`).
+
+## Discografía de artista: «Ver todo» (bloque 2)
+
+En `Fixtures/artist.json`, el estante «Álbumes» (`contents[1].musicCarouselShelfRenderer`) trae un botón «Más» en su cabecera:
+
+- Ruta: `header.musicCarouselShelfBasicHeaderRenderer.moreContentButton.buttonRenderer.navigationEndpoint.browseEndpoint`.
+- `browseId`: `MPADUCRr1xG_2WIDs18a6cIiCxeA`.
+- `params`: `ggMIegYIARoCAQI%3D`.
+- `pageType`: `MUSIC_PAGE_TYPE_ARTIST_DISCOGRAPHY`.
+
+Ese `browseId` + `params` se envían a `POST /browse` para abrir la página completa de discografía del artista (método `InnerTubeClient.browseArtistAlbums(browseId:params:)`).
+

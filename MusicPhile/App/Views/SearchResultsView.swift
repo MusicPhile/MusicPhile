@@ -51,7 +51,7 @@ struct SearchResultsView: View {
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 26) {
-                    topResultsSection(Array(items.prefix(8)))
+                    topResultsSection(Array(items.prefix(8)), songs: songs)
                     if !artists.isEmpty {
                         artistsSection(artists)
                     }
@@ -65,6 +65,7 @@ struct SearchResultsView: View {
                         playlistsSection(playlists)
                     }
                 }
+                .padding(.horizontal, 24)
                 .padding(.bottom, 16)
             }
         }
@@ -76,18 +77,21 @@ struct SearchResultsView: View {
         Array(repeating: GridItem(.flexible(minimum: 0), spacing: 12), count: 4)
     }
 
-    private func topResultsSection(_ items: [SearchItem]) -> some View {
+    private func topResultsSection(_ items: [SearchItem], songs: [SearchItem]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionHeader("Top resultados")
             LazyVGrid(columns: topColumns, alignment: .leading, spacing: 12) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    topResultCard(item)
+                    topResultCard(item, allSongs: songs)
                 }
             }
         }
     }
 
-    private func topResultCard(_ item: SearchItem) -> some View {
+    /// Etiqueta de la tarjeta de un resultado destacado (título, subtítulo y
+    /// carátula). Se reconstruye en cada rama para poder reusarla.
+    @ViewBuilder
+    private func topResultLabel(_ item: SearchItem) -> some View {
         HStack(spacing: 10) {
             CachedImage(
                 url: item.thumbnailURL,
@@ -115,6 +119,62 @@ struct SearchResultsView: View {
         .contentShape(RoundedRectangle(cornerRadius: 8))
     }
 
+    /// Tarjeta de resultado destacado. Cada tipo responde al pulsarse:
+    /// canción reproduce (cola = canciones de la búsqueda), álbum/artista y
+    /// playlist navegan a su detalle cuando tienen identificador válido.
+    @ViewBuilder
+    private func topResultCard(_ item: SearchItem, allSongs: [SearchItem]) -> some View {
+        switch item.kind {
+        case .song:
+            Button {
+                playSong(item, in: allSongs)
+            } label: {
+                topResultLabel(item)
+            }
+            .buttonStyle(.plain)
+        case .album:
+            if let browseId = item.browseId {
+                NavigationLink(value: AlbumRoute(browseId: browseId)) {
+                    topResultLabel(item)
+                }
+                .buttonStyle(.plain)
+            } else {
+                topResultLabel(item)
+            }
+        case .artist:
+            if let browseId = item.browseId {
+                NavigationLink(
+                    value: ArtistRoute(
+                        name: item.title,
+                        browseId: browseId,
+                        thumbnailURL: item.thumbnailURL
+                    )
+                ) {
+                    topResultLabel(item)
+                }
+                .buttonStyle(.plain)
+            } else {
+                topResultLabel(item)
+            }
+        case .playlist:
+            if let browseId = item.browseId {
+                NavigationLink(value: PlaylistRoute(browseId: browseId)) {
+                    topResultLabel(item)
+                }
+                .buttonStyle(.plain)
+            } else {
+                topResultLabel(item)
+            }
+        }
+    }
+
+    private func playSong(_ item: SearchItem, in allSongs: [SearchItem]) {
+        let songItems = allSongs.filter { $0.kind == .song }
+        let tracks = songItems.map(\.track)
+        guard let index = songItems.firstIndex(where: { $0.id == item.id }) else { return }
+        Task { await playback.play(tracks, startingAt: index) }
+    }
+
     private func topResultSubtitle(for item: SearchItem) -> String {
         switch item.kind {
         case .artist:
@@ -131,26 +191,22 @@ struct SearchResultsView: View {
     // MARK: - Artistas
 
     private func artistsSection(_ artists: [SearchItem]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionHeader("Artistas")
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(Array(artists.enumerated()), id: \.offset) { _, artist in
-                        if let browseId = artist.browseId {
-                            NavigationLink(value: ArtistRoute(
-                                name: artist.title,
-                                browseId: browseId,
-                                thumbnailURL: artist.thumbnailURL
-                            )) {
-                                artistCard(artist)
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            artistCard(artist)
-                        }
-                    }
+        HorizontalShelf(
+            title: "Artistas",
+            items: artists,
+            onSeeAll: nil
+        ) { artist in
+            if let browseId = artist.browseId {
+                NavigationLink(value: ArtistRoute(
+                    name: artist.title,
+                    browseId: browseId,
+                    thumbnailURL: artist.thumbnailURL
+                )) {
+                    artistCard(artist)
                 }
-                .padding(.vertical, 2)
+                .buttonStyle(.plain)
+            } else {
+                artistCard(artist)
             }
         }
     }
@@ -173,59 +229,35 @@ struct SearchResultsView: View {
     // MARK: - Álbumes y playlists
 
     private func albumsSection(_ albums: [SearchItem]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionHeader("Álbumes")
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(Array(albums.enumerated()), id: \.offset) { _, album in
-                        if let browseId = album.browseId {
-                            NavigationLink(value: AlbumRoute(browseId: browseId)) {
-                                mediaCard(
-                                    title: album.title,
-                                    subtitle: album.artist,
-                                    thumbnailURL: album.thumbnailURL
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            mediaCard(
-                                title: album.title,
-                                subtitle: album.artist,
-                                thumbnailURL: album.thumbnailURL
-                            )
-                        }
-                    }
+        HorizontalShelf(
+            title: "Álbumes",
+            items: albums,
+            onSeeAll: nil
+        ) { album in
+            if let browseId = album.browseId {
+                NavigationLink(value: AlbumRoute(browseId: browseId)) {
+                    mediaCard(title: album.title, subtitle: album.artist, thumbnailURL: album.thumbnailURL)
                 }
-                .padding(.vertical, 2)
+                .buttonStyle(.plain)
+            } else {
+                mediaCard(title: album.title, subtitle: album.artist, thumbnailURL: album.thumbnailURL)
             }
         }
     }
 
     private func playlistsSection(_ playlists: [SearchItem]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionHeader("Playlists")
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(Array(playlists.enumerated()), id: \.offset) { _, playlist in
-                        if let browseId = playlist.browseId {
-                            NavigationLink(value: PlaylistRoute(browseId: browseId)) {
-                                mediaCard(
-                                    title: playlist.title,
-                                    subtitle: playlist.artist,
-                                    thumbnailURL: playlist.thumbnailURL
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            mediaCard(
-                                title: playlist.title,
-                                subtitle: playlist.artist,
-                                thumbnailURL: playlist.thumbnailURL
-                            )
-                        }
-                    }
+        HorizontalShelf(
+            title: "Playlists",
+            items: playlists,
+            onSeeAll: nil
+        ) { playlist in
+            if let browseId = playlist.browseId {
+                NavigationLink(value: PlaylistRoute(browseId: browseId)) {
+                    mediaCard(title: playlist.title, subtitle: playlist.artist, thumbnailURL: playlist.thumbnailURL)
                 }
-                .padding(.vertical, 2)
+                .buttonStyle(.plain)
+            } else {
+                mediaCard(title: playlist.title, subtitle: playlist.artist, thumbnailURL: playlist.thumbnailURL)
             }
         }
     }
