@@ -119,7 +119,17 @@ public actor InnerTubeClient {
             if let params = filter?.params {
                 body["params"] = params
             }
-            let json = try await post("search", body: body, using: profile)
+            let json: [String: Any]
+            do {
+                json = try await post("search", body: body, using: profile)
+            } catch let error as InnerTubeError {
+                // El WAF de Google puede devolver 403 en `/search` por IPv6
+                // mientras `/browse` y `/player` responden 200. La página web
+                // de búsqueda sí responde y trae el mismo JSON en initialData.
+                guard case .http(403) = error else { throw error }
+                Self.logger.info("InnerTube /search devolvió 403; se usa la página web de búsqueda.")
+                json = try await searchWebFallback(query: trimmed, filter: filter, profile: profile)
+            }
             return try SearchParser.itemsResult(
                 from: json,
                 query: trimmed,
@@ -128,6 +138,156 @@ public actor InnerTubeClient {
         } catch {
             throw mappedError(error)
         }
+    }
+
+    /// Fallback de búsqueda por la página web de YouTube Music. No usa
+    /// cookies, tokens ni WebView: extrae el JSON `contents` embebido en
+    /// `YTMUSIC_INITIAL_DATA`, que tiene la misma forma que devuelve `/search`.
+    private nonisolated func searchWebFallback(
+        query: String,
+        filter: SearchFilter?,
+        profile: ClientProfile
+    ) async throws -> [String: Any] {
+        guard var components = URLComponents(string: "https://music.youtube.com/search") else {
+            throw InnerTubeError.apiError("URL de búsqueda no válida.")
+        }
+        var queryItems = [
+            URLQueryItem(name: "q", value: query),
+            URLQueryItem(name: "hl", value: profile.hl),
+            URLQueryItem(name: "gl", value: profile.gl)
+        ]
+        if let params = filter?.params {
+            queryItems.append(URLQueryItem(name: "params", value: params))
+        }
+        components.queryItems = queryItems
+        guard let url = components.url else {
+            throw InnerTubeError.apiError("URL de búsqueda no válida.")
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue(profile.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(
+            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            forHTTPHeaderField: "Accept"
+        )
+        request.setValue("https://music.youtube.com/", forHTTPHeaderField: "Referer")
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw InnerTubeError.apiError("La respuesta no es HTTP.")
+        }
+        Self.logger.info(
+            "InnerTube GET /search (web) HTTP \(http.statusCode, privacy: .public), \(data.count, privacy: .public) bytes"
+        )
+        guard (200..<300).contains(http.statusCode) else {
+            throw InnerTubeError.http(http.statusCode)
+        }
+        guard let initialData = Self.extractSearchInitialData(from: data),
+              let json = try? JSONSerialization.jsonObject(with: initialData) as? [String: Any] else {
+            throw InnerTubeError.badJSON
+        }
+        return json
+    }
+
+    /// Busca la entrada `path: '/search'` (escapada como `\/search` en el JS)
+    /// y decodifica el literal de comillas simples de `data`.
+    private nonisolated static func extractSearchInitialData(from htmlData: Data) -> Data? {
+        let escapedMarker = Data("path: '\\/search'".utf8)
+        let plainMarker = Data("path: '/search'".utf8)
+        guard let pathRange = htmlData.range(of: escapedMarker) ?? htmlData.range(of: plainMarker) else {
+            return nil
+        }
+        let afterPath = htmlData[pathRange.upperBound...]
+        guard let dataRange = afterPath.range(of: Data("data: '".utf8)) else {
+            return nil
+        }
+        return decodeJSStringBytes(from: htmlData, start: dataRange.upperBound)
+    }
+
+    private nonisolated static func decodeJSStringBytes(
+        from data: Data,
+        start: Data.Index
+    ) -> Data? {
+        var result = Data()
+        result.reserveCapacity(256_000)
+        var index = start
+        while index < data.endIndex {
+            let byte = data[index]
+            if byte == 0x27 { // comilla simple de cierre
+                return result
+            }
+            if byte != 0x5C { // barra invertida
+                result.append(byte)
+                index += 1
+                continue
+            }
+            index += 1
+            guard index < data.endIndex else { return nil }
+            let escape = data[index]
+            index += 1
+            switch escape {
+            case 0x27: result.append(0x27) // \'
+            case 0x22: result.append(0x22) // \"
+            case 0x5C: result.append(0x5C) // \\
+            case 0x2F: result.append(0x2F) // \/
+            case 0x62: result.append(0x08) // \b
+            case 0x66: result.append(0x0C) // \f
+            case 0x6E: result.append(0x0A) // \n
+            case 0x72: result.append(0x0D) // \r
+            case 0x74: result.append(0x09) // \t
+            case 0x76: result.append(0x0B) // \v
+            case 0x78: // \xNN
+                guard let value = readHexDigits(from: data, index: &index, count: 2) else {
+                    return nil
+                }
+                result.append(UInt8(value))
+            case 0x75: // \uNNNN
+                guard var scalarValue = readHexDigits(from: data, index: &index, count: 4) else {
+                    return nil
+                }
+                if (0xD800...0xDBFF).contains(scalarValue) {
+                    guard index + 1 < data.endIndex,
+                          data[index] == 0x5C,
+                          data[index + 1] == 0x75 else {
+                        return nil
+                    }
+                    index += 2
+                    guard let low = readHexDigits(from: data, index: &index, count: 4),
+                          (0xDC00...0xDFFF).contains(low) else {
+                        return nil
+                    }
+                    scalarValue = 0x10000 + ((scalarValue - 0xD800) << 10) + (low - 0xDC00)
+                }
+                guard let scalar = UnicodeScalar(scalarValue) else { return nil }
+                result.append(contentsOf: String(scalar).utf8)
+            default:
+                result.append(escape)
+            }
+        }
+        return nil
+    }
+
+    private nonisolated static func readHexDigits(
+        from data: Data,
+        index: inout Data.Index,
+        count: Int
+    ) -> UInt32? {
+        var value: UInt32 = 0
+        for _ in 0..<count {
+            guard index < data.endIndex else { return nil }
+            let byte = data[index]
+            let digit: UInt32
+            switch byte {
+            case 0x30...0x39: digit = UInt32(byte - 0x30)
+            case 0x41...0x46: digit = UInt32(byte - 0x41 + 10)
+            case 0x61...0x66: digit = UInt32(byte - 0x61 + 10)
+            default: return nil
+            }
+            value = (value << 4) | digit
+            index += 1
+        }
+        return value
     }
 
     /// Carga un catálogo vía `/browse` (p. ej. un álbum con `browseId`

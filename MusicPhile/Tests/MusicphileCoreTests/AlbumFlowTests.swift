@@ -149,7 +149,8 @@ final class AlbumFlowTests: XCTestCase {
         // Estructura real del fixture search.json (31 renderers):
         // 14 canciones con videoId, 3 filas de álbum, 6 de playlist y 2 de
         // artista; 6 (3 canales de usuario + 3 pódcasts) sin categoría →
-        // skipped. Los browseId fueron eliminados al sanitizar el fixture.
+        // skipped. Los browseId de álbumes/artistas fueron eliminados al
+        // sanitizar; las playlists conservan playlistId en el overlay.
         let body = try fixtureData("search")
         AlbumStubURLProtocol.state.reset(statusCode: 200, body: body)
         let client = InnerTubeClient(session: makeSession())
@@ -175,7 +176,10 @@ final class AlbumFlowTests: XCTestCase {
 
         let playlists = result.items.filter { $0.kind == .playlist }
         XCTAssertEqual(playlists.count, 6, "El fixture trae 6 filas de playlist")
-        XCTAssertTrue(playlists.allSatisfy { $0.browseId == nil })
+        XCTAssertTrue(
+            playlists.allSatisfy { $0.browseId != nil },
+            "Las playlists usan el playlistId del overlay como browseId"
+        )
 
         let artists = result.items.filter { $0.kind == .artist }
         XCTAssertEqual(artists.count, 2, "El fixture trae 2 filas de artista")
