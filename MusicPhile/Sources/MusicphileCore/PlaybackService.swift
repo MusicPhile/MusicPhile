@@ -255,6 +255,10 @@ public final class PlaybackService {
             status = "Reproduciendo"
             observeEnd(of: item)
             publishNowPlaying(position: 0, duration: knownDuration)
+
+            let artwork: CGImage? = await artworkForNotification(track: entry.track)
+            await TrackNotifier.shared.notify(track: entry.track, artwork: artwork)
+
             if resolvedDuration == nil {
                 loadDuration(of: asset, for: entry.id)
             }
@@ -295,6 +299,15 @@ public final class PlaybackService {
             self.trackDuration = seconds
             self.nowPlayingController?.updateDuration(seconds)
         }
+    }
+
+    private func artworkForNotification(track: Track) async -> CGImage? {
+        guard let url = track.thumbnailURL else { return nil }
+        if let image = await ImageCache.shared.memoryImage(for: url, maxPixel: 600) {
+            return image
+        }
+        guard let data = await ImageCache.shared.diskData(for: url) else { return nil }
+        return ImageCache.decode(data: data, maxPixel: 600)
     }
 
     private func observeEnd(of item: AVPlayerItem) {
