@@ -1,8 +1,8 @@
 <h1 align="center">Musicphile</h1>
 
-**A lightweight, native macOS client for YouTube Music.**
+<h1 align="center">A lightweight, native macOS client for YouTube Music.</h1>
 
-Musicphile is built for people who just want to listen. It uses little memory and CPU, has an Apple Music-style interface, and keeps the focus on the music.
+<h1 align="center">Musicphile is built for people who just want to listen. It uses little memory and CPU, has an Apple Music-style interface, and keeps the focus on the music.</h1>
 
 ![Musicphile main window](docs/Screnshots/main.png)
 
