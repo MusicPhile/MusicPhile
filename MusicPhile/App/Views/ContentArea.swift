@@ -8,6 +8,7 @@ struct ContentArea: View {
     let playback: PlaybackService
     let library: LibraryModel
     let selection: SidebarSection
+    @Binding var query: String
     @Binding var selectedFilter: SearchFilter
     let searchState: SearchScreenState
     let lastQuery: String
@@ -19,12 +20,6 @@ struct ContentArea: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(selection.title)
                     .font(.headline)
-                if selection == .queue {
-                    Text("\(playback.queue.entries.count)")
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
                 Spacer(minLength: 0)
             }
 
@@ -34,6 +29,7 @@ struct ContentArea: View {
         .padding(.horizontal, 20)
         .padding(.top, 16)
         .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     @ViewBuilder
@@ -41,25 +37,32 @@ struct ContentArea: View {
         switch selection {
         case .home:
             HomeContentView(client: client, library: library, playback: playback)
+        case .radio:
+            StatusMessageView(info: "Radio estará disponible próximamente.")
+                .frame(maxWidth: .infinity, minHeight: 140)
+        case .recent:
+            StatusMessageView(info: "Aún no hay elementos recientes.")
+                .frame(maxWidth: .infinity, minHeight: 140)
         case .songs:
             LibrarySongsView(library: library, playback: playback)
         case .albums:
             LibraryAlbumsView(library: library)
         case .artists:
             LibraryArtistsView(library: library)
-        case .playlists:
+        case .store:
+            StoreView()
+        case .allPlaylists:
             LibraryPlaylistsView(library: library)
         case .search:
             SearchResultsView(
                 state: searchState,
+                query: $query,
                 selectedFilter: $selectedFilter,
                 lastQuery: lastQuery,
                 diagnosticText: diagnosticText,
                 playback: playback,
                 onSearch: onSearch
             )
-        case .queue:
-            QueueView(playback: playback)
         }
     }
 }

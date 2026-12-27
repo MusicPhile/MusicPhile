@@ -25,5 +25,6 @@ struct MusicphileApp: App {
         WindowGroup {
             SpikeView(client: client, playback: playback)
         }
+        .defaultSize(width: 1000, height: 640)
     }
 }

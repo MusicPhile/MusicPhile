@@ -4,6 +4,7 @@ import MusicphileCore
 /// Resultados de búsqueda en el área central, con los cuatro filtros existentes.
 struct SearchResultsView: View {
     let state: SearchScreenState
+    @Binding var query: String
     @Binding var selectedFilter: SearchFilter
     let lastQuery: String
     let diagnosticText: String?
@@ -12,6 +13,12 @@ struct SearchResultsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Spacer(minLength: 0)
+                searchField
+                Spacer(minLength: 0)
+            }
+
             Picker("Filtro", selection: $selectedFilter) {
                 Text("Todo").tag(SearchFilter.all)
                 Text("Canciones").tag(SearchFilter.songs)
@@ -32,6 +39,27 @@ struct SearchResultsView: View {
             searchContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+
+            TextField("Buscar canciones, álbumes, playlists…", text: $query)
+                .textFieldStyle(.plain)
+                .font(.body)
+                .onSubmit { onSearch() }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .frame(maxWidth: 520)
+        .glassSurface(cornerRadius: 14)
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.15), lineWidth: 1)
+        }
+        .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder

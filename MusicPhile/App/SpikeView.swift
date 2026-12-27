@@ -23,27 +23,25 @@ struct SpikeView: View {
     @State private var selectedFilter: SearchFilter = .all
     /// Consulta de los resultados mostrados, para los mensajes de vacío.
     @State private var lastQuery = ""
+    @State private var isQueuePresented = false
 
     var body: some View {
-        NavigationSplitView {
-            Sidebar(
-                selection: $selection,
-                queueCount: playback.queue.entries.count,
-                nowPlayingTitle: playback.nowPlaying?.title
-            )
+        NavigationSplitView(columnVisibility: .constant(.all)) {
+            Sidebar(selection: $selection)
         } detail: {
             detailContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .overlay(alignment: .bottom) {
+                    BottomPlayerBar(playback: playback, isQueuePresented: $isQueuePresented)
+                }
+                .inspector(isPresented: $isQueuePresented) {
+                    QueueView(playback: playback)
+                        .frame(minWidth: 300, minHeight: 420)
+                }
         }
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                PlayerBar(
-                    playback: playback,
-                    query: $query,
-                    onSubmit: submitSearch
-                )
-            }
-        }
-        .frame(minWidth: 1080, minHeight: 640)
+        .toolbar(removing: .sidebarToggle)
+        .navigationTitle("")
+        .frame(minWidth: 900, minHeight: 600)
         .task {
             await loadCatalog()
         }
@@ -59,6 +57,7 @@ struct SpikeView: View {
             playback: playback,
             library: library,
             selection: selection ?? .home,
+            query: $query,
             selectedFilter: $selectedFilter,
             searchState: searchState,
             lastQuery: lastQuery,
