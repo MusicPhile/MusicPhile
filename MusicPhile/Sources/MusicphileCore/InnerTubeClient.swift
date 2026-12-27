@@ -429,7 +429,7 @@ public actor InnerTubeClient {
         }
         payload["context"] = ["client": client]
 
-        var request = URLRequest(url: base.appending(path: endpoint))
+        var request = URLRequest(url: base.appendingPathComponent(endpoint))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(profile.userAgent, forHTTPHeaderField: "User-Agent")
