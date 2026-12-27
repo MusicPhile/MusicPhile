@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 <h1 align="center">Musicphile</h1>
 
 <p align="center">A lightweight, native macOS client for YouTube Music.</p>
@@ -101,3 +102,10 @@ Contributions are welcome. Read [`AGENTS.md`](AGENTS.md) first; it describes the
 ## License
 
 Musicphile is licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE).
+=======
+
+
+## Licencia
+
+Este proyecto está bajo la licencia GPL-3.0. Ver [LICENSE](LICENSE).
+>>>>>>> c375a5a (integracion de capturas para el readme)
