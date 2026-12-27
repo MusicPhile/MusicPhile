@@ -7,7 +7,6 @@ struct PlaylistDetailView: View {
     let playback: PlaybackService
     let libraryStore: LibraryStore
     let browseId: String
-    var tracks: [Track] = []
 
     @State private var loadState: LoadState = .loading
     @State private var reloadID = 0
@@ -15,7 +14,7 @@ struct PlaylistDetailView: View {
     private enum LoadState {
         case loading
         case loaded(PlaylistSummary)
-        case structureMismatch
+        case empty
         case failed(MusicphileError)
     }
 
@@ -37,9 +36,9 @@ struct PlaylistDetailView: View {
                 error: error,
                 actionTitle: "Reintentar"
             ) { reloadID += 1 }
-        case .structureMismatch:
+        case .empty:
             StatusMessageView(
-                info: "No pudimos cargar esta playlist.",
+                info: "No encontramos datos para esta playlist.",
                 actionTitle: "Reintentar"
             ) { reloadID += 1 }
         case .loaded(let playlist):
@@ -85,27 +84,9 @@ struct PlaylistDetailView: View {
                     Spacer(minLength: 0)
                 }
 
-                Divider()
-
-                if tracks.isEmpty {
-                    StatusMessageView(info: "La lista de pistas de esta playlist no está disponible.")
-                        .frame(maxWidth: .infinity, minHeight: 120)
-                } else {
-                    let likedTrackIDs = Set(libraryStore.likedSongs.map(\.id))
-                    TrackTable(
-                        tracks: tracks,
-                        currentTrackID: playback.nowPlaying?.id,
-                        currentDuration: playback.duration,
-                        onPlay: { index, _ in
-                            guard tracks.indices.contains(index) else { return }
-                            Task { await playback.play(tracks, startingAt: index) }
-                        },
-                        likedTrackIDs: likedTrackIDs,
-                        onToggleLike: { track in
-                            libraryStore.toggleLike(track)
-                        }
-                    )
-                }
+                // `PlaylistSummary` todavía no expone las pistas (el modelo no
+                // tiene campo `tracks` y `PlaylistParser` solo lee la cabecera),
+                // así que se muestra únicamente la cabecera.
             }
             .padding(24)
         }
@@ -118,7 +99,7 @@ struct PlaylistDetailView: View {
             let json = try await client.browseAlbum(browseId: normalized)
             guard !Task.isCancelled else { return }
             guard let playlist = PlaylistParser.parse(from: json) else {
-                loadState = .structureMismatch
+                loadState = .empty
                 return
             }
             loadState = .loaded(playlist)

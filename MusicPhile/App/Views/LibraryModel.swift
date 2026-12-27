@@ -47,18 +47,6 @@ struct PlaylistItem: Identifiable, Hashable {
     let thumbnailURL: URL?
 }
 
-/// Rutas de navegación tipadas para los detalles que no usan el `browseId` de
-/// álbum como valor de `NavigationLink`.
-struct PlaylistRoute: Hashable {
-    let browseId: String
-}
-
-struct ArtistRoute: Hashable {
-    let name: String
-    let browseId: String?
-    let thumbnailURL: URL?
-}
-
 /// Agrega el catálogo visible de la interfaz sin tocar red, parsers ni cola.
 /// Las peticiones se hacen una sola vez con los métodos públicos existentes.
 @MainActor

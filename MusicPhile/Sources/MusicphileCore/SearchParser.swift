@@ -134,8 +134,11 @@ enum SearchParser {
                 return typedItem(id: id, kind: .album, browseId: browseId, renderer: renderer)
             }
             if browseId?.hasPrefix("VL") == true || pageType.contains("PLAYLIST") {
-                let id = browseId ?? "playlist-\(extractTitle(from: renderer))"
-                return typedItem(id: id, kind: .playlist, browseId: browseId, renderer: renderer)
+                // En el fixture sanitizado el browseEndpoint no trae browseId;
+                // el playlistId sigue disponible en el overlay (ruta verificada).
+                let playlistId = browseId ?? extractPlaylistId(from: renderer)
+                let id = playlistId ?? "playlist-\(extractTitle(from: renderer))"
+                return typedItem(id: id, kind: .playlist, browseId: playlistId, renderer: renderer)
             }
             if pageType.contains("ARTIST") {
                 let id = browseId ?? "artist-\(extractTitle(from: renderer))"
@@ -156,6 +159,20 @@ enum SearchParser {
             )
         }
         return nil
+    }
+
+    /// `playlistId` del overlay de reproducción. Verificado en
+    /// `Fixtures/search.json` para las 6 filas de playlist (la sanitización
+    /// eliminó el `browseId` de `navigationEndpoint.browseEndpoint`).
+    private static func extractPlaylistId(from renderer: [String: Any]) -> String? {
+        let raw = dig(renderer, [
+            "overlay", "musicItemThumbnailOverlayRenderer", "content",
+            "musicPlayButtonRenderer", "playNavigationEndpoint",
+            "watchPlaylistEndpoint", "playlistId"
+        ]) as? String
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     private static func typedItem(

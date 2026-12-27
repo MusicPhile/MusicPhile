@@ -19,6 +19,7 @@ struct SpikeView: View {
     let playlistStore: UserPlaylistStore
 
     @State private var selection: SidebarSection? = .home
+    @State private var path = NavigationPath()
     @State private var library = LibraryModel()
     @State private var query = "Michael Jackson"
     @State private var searchState: SearchScreenState = .idle
@@ -58,6 +59,9 @@ struct SpikeView: View {
         .onChange(of: query) { _, newValue in
             handleQueryChange(newValue)
         }
+        .onChange(of: selection) { _, _ in
+            path = NavigationPath()
+        }
         .onDisappear {
             searchTask?.cancel()
             searchTask = nil
@@ -65,52 +69,54 @@ struct SpikeView: View {
     }
 
     private var detailContent: some View {
-        ContentArea(
-            client: client,
-            playback: playback,
-            library: library,
-            history: history,
-            libraryStore: libraryStore,
-            playlistStore: playlistStore,
-            selection: selection ?? .home,
-            searchState: searchState,
-            lastQuery: lastQuery,
-            onSearch: search
-        )
-        .navigationDestination(for: String.self) { browseId in
-            AlbumDetailView(
+        NavigationStack(path: $path) {
+            ContentArea(
                 client: client,
                 playback: playback,
+                library: library,
+                history: history,
                 libraryStore: libraryStore,
-                albumBrowseId: browseId,
-                onLoad: { album in
-                    library.ingest(album: album)
-                }
+                playlistStore: playlistStore,
+                selection: selection ?? .home,
+                searchState: searchState,
+                lastQuery: lastQuery,
+                onSearch: search
             )
-        }
-        .navigationDestination(for: PlaylistRoute.self) { route in
-            PlaylistDetailView(
-                client: client,
-                playback: playback,
-                libraryStore: libraryStore,
-                browseId: route.browseId
-            )
-        }
-        .navigationDestination(for: ArtistRoute.self) { route in
-            ArtistDetailView(
-                client: client,
-                playback: playback,
-                libraryStore: libraryStore,
-                name: route.name,
-                browseId: route.browseId,
-                thumbnailURL: route.thumbnailURL,
-                songs: library.songs
-                    .map(\.track)
-                    .filter { $0.artist.localizedCaseInsensitiveCompare(route.name) == .orderedSame }
-            )
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            playbackBanner
+            .navigationDestination(for: AlbumRoute.self) { route in
+                AlbumDetailView(
+                    client: client,
+                    playback: playback,
+                    libraryStore: libraryStore,
+                    albumBrowseId: route.browseId,
+                    onLoad: { album in
+                        library.ingest(album: album)
+                    }
+                )
+            }
+            .navigationDestination(for: PlaylistRoute.self) { route in
+                PlaylistDetailView(
+                    client: client,
+                    playback: playback,
+                    libraryStore: libraryStore,
+                    browseId: route.browseId
+                )
+            }
+            .navigationDestination(for: ArtistRoute.self) { route in
+                ArtistDetailView(
+                    client: client,
+                    playback: playback,
+                    libraryStore: libraryStore,
+                    name: route.name,
+                    browseId: route.browseId,
+                    thumbnailURL: route.thumbnailURL,
+                    songs: library.songs
+                        .map(\.track)
+                        .filter { $0.artist.localizedCaseInsensitiveCompare(route.name) == .orderedSame }
+                )
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                playbackBanner
+            }
         }
     }
 

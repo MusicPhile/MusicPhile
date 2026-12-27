@@ -76,7 +76,7 @@ private struct HomeSectionRow: View {
             .buttonStyle(.plain)
         case .album:
             if let browseId = item.browseId {
-                NavigationLink(value: browseId) {
+                NavigationLink(value: AlbumRoute(browseId: browseId)) {
                     cell
                 }
                 .buttonStyle(.plain)

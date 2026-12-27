@@ -136,30 +136,38 @@ struct SearchResultsView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
                     ForEach(Array(artists.enumerated()), id: \.offset) { _, artist in
-                        NavigationLink(value: ArtistRoute(
-                            name: artist.title,
-                            browseId: artist.browseId,
-                            thumbnailURL: artist.thumbnailURL
-                        )) {
-                            VStack(spacing: 8) {
-                                ArtistAvatarView(
-                                    thumbnailURL: artist.thumbnailURL,
-                                    size: 120
-                                )
-                                Text(artist.title)
-                                    .font(.body)
-                                    .lineLimit(1)
-                                    .multilineTextAlignment(.center)
-                                    .frame(width: 120)
+                        if let browseId = artist.browseId {
+                            NavigationLink(value: ArtistRoute(
+                                name: artist.title,
+                                browseId: browseId,
+                                thumbnailURL: artist.thumbnailURL
+                            )) {
+                                artistCard(artist)
                             }
-                            .frame(width: 120)
+                            .buttonStyle(.plain)
+                        } else {
+                            artistCard(artist)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.vertical, 2)
             }
         }
+    }
+
+    private func artistCard(_ artist: SearchItem) -> some View {
+        VStack(spacing: 8) {
+            ArtistAvatarView(
+                thumbnailURL: artist.thumbnailURL,
+                size: 120
+            )
+            Text(artist.title)
+                .font(.body)
+                .lineLimit(1)
+                .multilineTextAlignment(.center)
+                .frame(width: 120)
+        }
+        .frame(width: 120)
     }
 
     // MARK: - Álbumes y playlists
@@ -171,7 +179,7 @@ struct SearchResultsView: View {
                 LazyHStack(alignment: .top, spacing: 16) {
                     ForEach(Array(albums.enumerated()), id: \.offset) { _, album in
                         if let browseId = album.browseId {
-                            NavigationLink(value: browseId) {
+                            NavigationLink(value: AlbumRoute(browseId: browseId)) {
                                 mediaCard(
                                     title: album.title,
                                     subtitle: album.artist,

@@ -18,8 +18,7 @@ struct ArtistDetailView: View {
     private enum LoadState {
         case loading
         case loaded(Artist)
-        case unavailable
-        case structureMismatch
+        case empty
         case failed(MusicphileError)
     }
 
@@ -34,7 +33,7 @@ struct ArtistDetailView: View {
     @ViewBuilder
     private var content: some View {
         switch loadState {
-        case .loading, .loaded, .unavailable, .structureMismatch, .failed:
+        case .loading, .loaded, .empty, .failed:
             artistContent
         }
     }
@@ -93,17 +92,14 @@ struct ArtistDetailView: View {
                 switch loadState {
                 case .loading:
                     StatusMessageView(loading: "Cargando artista…")
-                case .structureMismatch:
-                    StatusMessageView(
-                        info: "No pudimos cargar la información del artista.",
-                        actionTitle: "Reintentar"
-                    ) { reloadID += 1 }
+                case .empty:
+                    StatusMessageView(info: "No encontramos información de este artista.")
                 case .failed(let error):
                     StatusMessageView(
                         error: error,
                         actionTitle: "Reintentar"
                     ) { reloadID += 1 }
-                case .loaded, .unavailable:
+                case .loaded:
                     EmptyView()
                 }
 
@@ -149,7 +145,7 @@ struct ArtistDetailView: View {
     private func loadArtist() async {
         guard let browseId = browseId?.trimmingCharacters(in: .whitespacesAndNewlines),
               !browseId.isEmpty else {
-            loadState = .unavailable
+            loadState = .empty
             return
         }
 
@@ -157,7 +153,7 @@ struct ArtistDetailView: View {
             let json = try await client.browseAlbum(browseId: browseId)
             guard !Task.isCancelled else { return }
             guard let artist = ArtistParser.parse(from: json, browseId: browseId) else {
-                loadState = .structureMismatch
+                loadState = .empty
                 return
             }
             loadState = .loaded(artist)

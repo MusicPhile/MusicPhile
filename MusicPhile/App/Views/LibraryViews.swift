@@ -57,7 +57,7 @@ struct LibraryAlbumsView: View {
                         thumbnailURL: album.thumbnailURL
                     )
                     if let browseId = album.browseId {
-                        NavigationLink(value: browseId) {
+                        NavigationLink(value: AlbumRoute(browseId: browseId)) {
                             cell
                         }
                         .buttonStyle(.plain)
