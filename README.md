@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+
 <h1 align="center">Musicphile</h1>
 
 <p align="center">A lightweight, native macOS client for YouTube Music.</p>
