@@ -10,6 +10,12 @@ Musicphile is built for people who just want to listen. It uses little memory an
 
 ---
 
+## Why Swift
+
+Musicphile is built natively with Swift and SwiftUI, not with a web wrapper. That keeps memory and CPU use low and lets it integrate with macOS: Control Center, media keys and the system's audio stack.
+
+On an Intel Mac mini running macOS 26, playback measured about 70–80 MB of memory. See [performance](docs/performance.md) for the full measurements.
+
 ## Features
 
 - **Search** with results grouped by type: top results, artists, albums, songs and playlists.
@@ -17,12 +23,12 @@ Musicphile is built for people who just want to listen. It uses little memory an
 - **Playback queue** with context, user and autoplay sections, plus radio-based autoplay.
 - **Now Playing** integration: Control Center, media keys and playback controls, even with the window closed.
 - **Recents**: your playback history, from the first song you played.
-- **Clear messages** when there is no connection or no results.
-- **Small footprint**: about 80 MB of memory during playback.
 
 ## Requirements
 
-- macOS 26 or later.
+- macOS 26 or later, on Intel (x86_64).
+
+> Apple Silicon (arm64) builds have not been tested yet.
 
 ## Installation
 
@@ -58,6 +64,7 @@ Then open the app again. This removes the download quarantine flag from the app.
 - [ ] Lyrics
 - [ ] Track options menu and volume control connected to playback
 - [ ] Performance report for the 1.0 release
+- [ ] Apple Silicon (arm64) build and testing
 - [ ] iOS version
 - [ ] Android version
 
