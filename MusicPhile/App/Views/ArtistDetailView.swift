@@ -26,31 +26,45 @@ struct ArtistDetailView: View {
     var body: some View {
         content
             .frame(minWidth: 480, minHeight: 420)
+            .animation(.easeOut(duration: 0.25), value: loadPhase)
             .task(id: reloadID) {
                 await loadArtist()
             }
+    }
+
+    private var loadPhase: LoadPhase {
+        switch loadState {
+        case .loading: return .loading
+        case .loaded: return .loaded
+        case .empty, .failed: return .message
+        }
     }
 
     @ViewBuilder
     private var content: some View {
         switch loadState {
         case .loading:
-            StatusMessageView(loading: "Cargando artista…")
+            DelayedLoading(message: "Cargando artista…")
+                .transition(.opacity)
         case .empty:
             StatusMessageView(info: "No encontramos información de este artista.")
+                .transition(.opacity)
         case .failed(let error):
             StatusMessageView(
                 error: error,
                 actionTitle: "Reintentar"
             ) { reloadID += 1 }
+            .transition(.opacity)
         case .loaded(let artist):
             artistContent(artist)
+                .transition(.opacity)
         }
     }
 
     private func artistContent(_ artist: Artist) -> some View {
         let songs = artist.topSongs
-        let coverURL = artist.thumbnailURL ?? thumbnailURL
+        let baseCoverURL = artist.thumbnailURL ?? thumbnailURL
+        let coverURL = headerImageURL(baseCoverURL)
         let likedTrackIDs = Set(libraryStore.likedSongs.map(\.id))
 
         return ScrollView {
@@ -103,7 +117,7 @@ struct ArtistDetailView: View {
                                 libraryStore.toggleFollow(
                                     name: artist.name,
                                     browseId: browseId,
-                                    thumbnailURL: coverURL
+                                    thumbnailURL: baseCoverURL
                                 )
                             }
                             .buttonStyle(.bordered)
@@ -191,6 +205,26 @@ struct ArtistDetailView: View {
         .contentShape(Rectangle())
     }
 
+    /// Pide una imagen de 544 × 544 solo a Google (`lh3.googleusercontent.com`)
+    /// cuando la URL ya trae un parámetro de tamaño; el resto de URLs no se toca.
+    private func headerImageURL(_ url: URL?) -> URL? {
+        guard let url else { return nil }
+        guard url.host == "lh3.googleusercontent.com" else { return url }
+
+        let string = url.absoluteString
+        guard let equalsIndex = string.lastIndex(of: "=") else { return url }
+        let suffixStart = string.index(after: equalsIndex)
+        guard suffixStart < string.endIndex else { return url }
+        let suffix = string[suffixStart...]
+        guard let first = suffix.first,
+              first == "w" || first == "s",
+              suffix.dropFirst().first?.isNumber == true else {
+            return url
+        }
+        let base = string[..<equalsIndex]
+        return URL(string: "\(base)=w544-h544-l90-rj")
+    }
+
     @MainActor
     private func loadArtist() async {
         guard let browseId = browseId?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -199,6 +233,7 @@ struct ArtistDetailView: View {
             return
         }
 
+        loadState = .loading
         do {
             let json = try await client.browseAlbum(browseId: browseId)
             guard !Task.isCancelled else { return }

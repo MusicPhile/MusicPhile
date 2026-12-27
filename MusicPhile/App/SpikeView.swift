@@ -22,6 +22,7 @@ struct SpikeView: View {
     @State private var path = NavigationPath()
     @State private var library = LibraryModel()
     @State private var query = "Michael Jackson"
+    @FocusState private var isSearchFieldFocused: Bool
     @State private var searchState: SearchScreenState = .idle
     @State private var searchTask: Task<Void, Never>?
     /// Consulta de los resultados mostrados, para los mensajes de vacío.
@@ -43,12 +44,12 @@ struct SpikeView: View {
                         .frame(minWidth: 300, minHeight: 420)
                 }
         }
-        .toolbar(removing: .sidebarToggle)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 toolbarSearchField
             }
         }
+        .toolbar(removing: .sidebarToggle)
         .toolbarBackground(.hidden, for: .windowToolbar)
         .background(WindowTitlebarConfigurator().frame(width: 0, height: 0))
         .navigationTitle("")
@@ -126,16 +127,17 @@ struct SpikeView: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
 
-            ZStack(alignment: .leading) {
-                if query.isEmpty {
-                    Text("Buscar")
-                        .font(.body)
+            ZStack(alignment: .center) {
+                if query.isEmpty && !isSearchFieldFocused {
+                    Text("MusicPhile")
+                        .font(.headline)
                         .foregroundStyle(.secondary)
                         .allowsHitTesting(false)
                 }
-                TextField("", text: $query)
+                TextField("", text: $query, prompt: Text(""))
                     .textFieldStyle(.plain)
                     .font(.body)
+                    .focused($isSearchFieldFocused)
                     .onSubmit { submitSearch() }
                     .accessibilityLabel("Buscar")
             }
@@ -153,7 +155,7 @@ struct SpikeView: View {
             }
         }
         .padding(.horizontal, 10)
-        .frame(width: 320, height: 28)
+        .frame(width: 420, height: 30)
         .background(Color.secondary.opacity(0.14), in: Capsule())
     }
 

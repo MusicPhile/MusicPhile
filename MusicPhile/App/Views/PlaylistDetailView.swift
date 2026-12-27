@@ -21,28 +21,41 @@ struct PlaylistDetailView: View {
     var body: some View {
         content
             .frame(minWidth: 480, minHeight: 420)
+            .animation(.easeOut(duration: 0.25), value: loadPhase)
             .task(id: reloadID) {
                 await loadPlaylist()
             }
+    }
+
+    private var loadPhase: LoadPhase {
+        switch loadState {
+        case .loading: return .loading
+        case .loaded: return .loaded
+        case .empty, .failed: return .message
+        }
     }
 
     @ViewBuilder
     private var content: some View {
         switch loadState {
         case .loading:
-            StatusMessageView(loading: "Cargando playlist…")
+            DelayedLoading(message: "Cargando playlist…")
+                .transition(.opacity)
         case .failed(let error):
             StatusMessageView(
                 error: error,
                 actionTitle: "Reintentar"
             ) { reloadID += 1 }
+            .transition(.opacity)
         case .empty:
             StatusMessageView(
                 info: "No encontramos datos para esta playlist.",
                 actionTitle: "Reintentar"
             ) { reloadID += 1 }
+            .transition(.opacity)
         case .loaded(let playlist):
             playlistContent(playlist)
+                .transition(.opacity)
         }
     }
 
@@ -120,6 +133,7 @@ struct PlaylistDetailView: View {
 
     @MainActor
     private func loadPlaylist() async {
+        loadState = .loading
         let normalized = browseId.hasPrefix("VL") ? browseId : "VL\(browseId)"
         do {
             let json = try await client.browseAlbum(browseId: normalized)

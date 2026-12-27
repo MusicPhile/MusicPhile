@@ -17,7 +17,7 @@ public enum ArtistParser {
             "thumbnail", "musicThumbnailRenderer", "thumbnail", "thumbnails"
         ]) as? [[String: Any]] ?? []
         let thumbnailURL = thumbs
-            .max { ($0["width"] as? Int ?? 0) < ($1["width"] as? Int ?? 0) }
+            .max { intValue($0["width"]) < intValue($1["width"]) }
             .flatMap { $0["url"] as? String }
             .flatMap(URL.init(string:))
 

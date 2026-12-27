@@ -43,30 +43,44 @@ struct AlbumDetailView: View {
     var body: some View {
         content
             .frame(minWidth: 480, minHeight: 420)
+            .animation(.easeOut(duration: 0.25), value: loadPhase)
             .task(id: reloadID) {
                 await loadAlbum()
             }
+    }
+
+    private var loadPhase: LoadPhase {
+        switch loadState {
+        case .loading: return .loading
+        case .loaded: return .loaded
+        case .structureMismatch, .noTracks, .failed: return .message
+        }
     }
 
     @ViewBuilder
     private var content: some View {
         switch loadState {
         case .loading:
-            StatusMessageView(loading: "Cargando álbum…")
+            DelayedLoading(message: "Cargando álbum…")
+                .transition(.opacity)
         case .failed(let error):
             StatusMessageView(
                 error: error,
                 actionTitle: "Reintentar"
             ) { reloadID += 1 }
+            .transition(.opacity)
         case .structureMismatch:
             StatusMessageView(
                 info: "No pudimos cargar este álbum.",
                 actionTitle: "Reintentar"
             ) { reloadID += 1 }
+            .transition(.opacity)
         case .noTracks:
             StatusMessageView(info: "Este álbum no tiene pistas disponibles.")
+                .transition(.opacity)
         case .loaded(let album):
             albumContent(album)
+                .transition(.opacity)
         }
     }
 
@@ -150,6 +164,7 @@ struct AlbumDetailView: View {
     /// esta función; después de parsear se libera (no se guarda en estado).
     @MainActor
     private func loadAlbum() async {
+        loadState = .loading
         do {
             let json = try await client.browseAlbum(browseId: albumBrowseId)
             guard !Task.isCancelled else { return }
