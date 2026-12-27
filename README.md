@@ -4,7 +4,7 @@
 
 Musicphile is built for people who just want to listen. It uses little memory and CPU, has an Apple Music-style interface, and keeps the focus on the music.
 
-![Musicphile main window](docs/screenshots/main.png)
+![Musicphile main window](docs/Screnshots/main.png)
 
 > **Status:** Beta (v0.2.0). Some features are still in progress. See the [Roadmap](#roadmap).
 
@@ -26,7 +26,7 @@ Musicphile is built for people who just want to listen. It uses little memory an
 
 ## Installation
 
-1. Go to the [Releases](https://github.com/YOUR_USER/Musicphile/releases) page.
+1. Go to the [Releases](https://github.com/Rodrxx-264/MusicPhile/releases) page.
 2. Under **Assets**, click the file whose name ends in `.zip` to download it.
 3. Open the downloaded `.zip` file from your Downloads folder.
 4. In the window that appears, drag the **MusicPhile** icon onto the **Applications** folder.
