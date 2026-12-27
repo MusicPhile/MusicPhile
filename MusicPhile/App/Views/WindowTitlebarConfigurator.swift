@@ -35,6 +35,21 @@ struct WindowTitlebarConfigurator: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
-        (nsView as? TitlebarSeparatorView)?.configureWindow(nsView.window)
+        let view = nsView as? TitlebarSeparatorView
+        view?.configureWindow(nsView.window)
+        // Reaplicar tras un ciclo de runloop para capturar la toolbar ya
+        // construida por el sistema (el botón toggleSidebar y el separador
+        // de título pueden no existir aún en viewWillMove/toWindow).
+        Task { @MainActor [weak view] in
+            await Task.yield()
+            view?.configureWindow(view?.window)
+        }
+        // Segunda aplicación tras un breve retardo, una sola vez, sin timer
+        // permanente, para cubrir el caso en que la toolbar se construye
+        // de forma asíncrona por NavigationSplitView.
+        Task { @MainActor [weak view] in
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            view?.configureWindow(view?.window)
+        }
     }
 }

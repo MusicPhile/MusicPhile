@@ -57,6 +57,7 @@ struct Sidebar: View {
                 }
             }
             .listStyle(.sidebar)
+            .listRowSeparator(.hidden)
             .scrollContentBackground(.hidden)
             .contentMargins(.top, 0, for: .scrollContent)
 

@@ -80,13 +80,15 @@ private struct HomeSectionRow: View {
                 cell
             }
         case .album:
-            if let browseId = item.browseId {
+            if let browseId = item.browseId, !browseId.isEmpty {
                 NavigationLink(value: AlbumRoute(browseId: browseId)) {
                     cell
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             } else {
                 cell
+                    .contentShape(Rectangle())
             }
         case .playlist:
             // Sólo se abre como detalle de playlist cuando trae un browseId

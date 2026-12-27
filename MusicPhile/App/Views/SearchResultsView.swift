@@ -234,13 +234,15 @@ struct SearchResultsView: View {
             items: albums,
             onSeeAll: nil
         ) { album in
-            if let browseId = album.browseId {
+            if let browseId = album.browseId, !browseId.isEmpty {
                 NavigationLink(value: AlbumRoute(browseId: browseId)) {
                     mediaCard(title: album.title, subtitle: album.artist, thumbnailURL: album.thumbnailURL)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             } else {
                 mediaCard(title: album.title, subtitle: album.artist, thumbnailURL: album.thumbnailURL)
+                    .contentShape(Rectangle())
             }
         }
     }

@@ -79,6 +79,7 @@ struct HorizontalShelf<Item: Identifiable, Cell: View>: View {
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
             .contentShape(Rectangle())

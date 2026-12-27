@@ -36,12 +36,12 @@ struct SpikeView: View {
             NavigationSplitView(columnVisibility: .constant(.all)) {
                 Sidebar(selection: $selection)
             } detail: {
-                detailContent
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .overlay(alignment: .bottom) {
-                        BottomPlayerBar(playback: playback, isQueuePresented: $isQueuePresented)
-                    }
-                    .inspector(isPresented: $isQueuePresented) {
+                ZStack(alignment: .bottom) {
+                    detailContent
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    BottomPlayerBar(playback: playback, isQueuePresented: $isQueuePresented)
+                }
+                .inspector(isPresented: $isQueuePresented) {
                         Group {
                             QueueView(playback: playback)
                                 .frame(minWidth: 300, minHeight: 420)
@@ -57,6 +57,7 @@ struct SpikeView: View {
             }
             .toolbar(removing: .sidebarToggle)
             .toolbarBackground(.hidden, for: .windowToolbar)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .background(WindowTitlebarConfigurator().frame(width: 0, height: 0))
             .navigationTitle("")
             .frame(minWidth: 900, minHeight: 600)
