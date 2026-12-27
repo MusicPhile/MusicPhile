@@ -28,6 +28,7 @@ struct SpikeView: View {
     /// Consulta de los resultados mostrados, para los mensajes de vacío.
     @State private var lastQuery = ""
     @State private var isQueuePresented = false
+    @State private var isWelcomePresented = false
     private static let searchLogger = Logger(subsystem: "com.musicphile", category: "search")
 
     var body: some View {
@@ -56,6 +57,14 @@ struct SpikeView: View {
         .frame(minWidth: 900, minHeight: 600)
         .task {
             await loadCatalog()
+        }
+        .task {
+            await prepareWelcome()
+        }
+        .sheet(isPresented: $isWelcomePresented, onDismiss: {
+            AppState.shared.markWelcomeSeen()
+        }) {
+            WelcomeView(appState: AppState.shared)
         }
         .onChange(of: query) { _, newValue in
             handleQueryChange(newValue)
@@ -179,6 +188,15 @@ struct SpikeView: View {
     private func loadCatalog() async {
         await library.loadHomeIfNeeded(client: client)
         await library.loadStarterCatalogIfNeeded(client: client, query: query)
+    }
+
+    @MainActor
+    private func prepareWelcome() async {
+        let shouldPresent = await AppState.shared.shouldPresentWelcome()
+        guard !Task.isCancelled else { return }
+        if shouldPresent {
+            isWelcomePresented = true
+        }
     }
 
     private func handleQueryChange(_ newValue: String) {
