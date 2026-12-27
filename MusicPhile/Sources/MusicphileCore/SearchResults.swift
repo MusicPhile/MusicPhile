@@ -49,15 +49,15 @@ public enum SearchFilter: String, Sendable, CaseIterable {
 ///   álbum; si la respuesta no trae browseId, `browseId` es `nil` y la interfaz
 ///   debe mostrarlo como texto sin navegación.
 /// - Playlists: `id` es el browseId «VL...» cuando existe.
-/// - Artistas: `id` es el browseId del artista cuando existe; si la respuesta
-///   sanitizada lo omite, se usa un id local «artist-<nombre>».
+/// - Artistas: `id` y `browseId` son el browseId del canal (`UC...`). Si la
+///   respuesta no trae `browseId`, el item se descarta y se cuenta en `skipped`.
 public struct SearchItem: Sendable, Identifiable {
     public let id: String
     public let kind: SearchItemKind
     public let title: String
     public let artist: String
     public let thumbnailURL: URL?
-    /// browseId propio (álbumes y, cuando la respuesta lo trae, playlists).
+    /// browseId propio (álbumes, artistas y, cuando la respuesta lo trae, playlists).
     public let browseId: String?
 
     public init(

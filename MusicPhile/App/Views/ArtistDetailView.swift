@@ -1,8 +1,8 @@
 import SwiftUI
 import MusicphileCore
 
-/// Detalle plano de un artista. Si no hay `browseId`, muestra la cabecera con
-/// los datos disponibles en la biblioteca y las canciones del artista.
+/// Detalle de un artista cargado con `/browse` + `ArtistParser`: cabecera,
+/// canciones más escuchadas y carrusel horizontal de álbumes.
 struct ArtistDetailView: View {
     let client: InnerTubeClient
     let playback: PlaybackService
@@ -14,6 +14,7 @@ struct ArtistDetailView: View {
 
     @State private var loadState: LoadState = .loading
     @State private var reloadID = 0
+    @State private var isDescriptionExpanded = false
 
     private enum LoadState {
         case loading
@@ -33,15 +34,24 @@ struct ArtistDetailView: View {
     @ViewBuilder
     private var content: some View {
         switch loadState {
-        case .loading, .loaded, .empty, .failed:
-            artistContent
+        case .loading:
+            StatusMessageView(loading: "Cargando artista…")
+        case .empty:
+            StatusMessageView(info: "No encontramos información de este artista.")
+        case .failed(let error):
+            StatusMessageView(
+                error: error,
+                actionTitle: "Reintentar"
+            ) { reloadID += 1 }
+        case .loaded(let artist):
+            artistContent(artist)
         }
     }
 
-    private var artistContent: some View {
-        let artist = loadedArtist
-        let coverURL = artist?.thumbnailURL ?? thumbnailURL
-        let displayName = artist?.name ?? name
+    private func artistContent(_ artist: Artist) -> some View {
+        let songs = artist.topSongs
+        let coverURL = artist.thumbnailURL ?? thumbnailURL
+        let likedTrackIDs = Set(libraryStore.likedSongs.map(\.id))
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -53,35 +63,51 @@ struct ArtistDetailView: View {
                     )
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(displayName)
+                        Text(artist.name)
                             .font(.headline)
                             .lineLimit(2)
 
-                        if let listeners = artist?.monthlyListeners, !listeners.isEmpty {
+                        if let listeners = artist.monthlyListeners, !listeners.isEmpty {
                             Text(listeners)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
 
-                        if let description = artist?.description, !description.isEmpty {
+                        if let description = artist.description, !description.isEmpty {
                             Text(description)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                                .lineLimit(4)
+                                .lineLimit(isDescriptionExpanded ? nil : 3)
+
+                            Button(isDescriptionExpanded ? "Menos" : "Más") {
+                                isDescriptionExpanded.toggle()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
                         }
 
-                        Button(
-                            libraryStore.isArtistFollowed(name: displayName, browseId: browseId)
-                                ? "Dejar de seguir"
-                                : "Seguir"
-                        ) {
-                            libraryStore.toggleFollow(
-                                name: displayName,
-                                browseId: browseId,
-                                thumbnailURL: coverURL
-                            )
+                        HStack(spacing: 8) {
+                            Button("Reproducir") {
+                                guard !songs.isEmpty else { return }
+                                Task { await playback.play(songs, startingAt: 0) }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(songs.isEmpty)
+
+                            Button(
+                                libraryStore.isArtistFollowed(name: artist.name, browseId: browseId)
+                                    ? "Dejar de seguir"
+                                    : "Seguir"
+                            ) {
+                                libraryStore.toggleFollow(
+                                    name: artist.name,
+                                    browseId: browseId,
+                                    thumbnailURL: coverURL
+                                )
+                            }
+                            .buttonStyle(.bordered)
                         }
-                        .buttonStyle(.bordered)
                         .padding(.top, 4)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -89,30 +115,11 @@ struct ArtistDetailView: View {
                     Spacer(minLength: 0)
                 }
 
-                switch loadState {
-                case .loading:
-                    StatusMessageView(loading: "Cargando artista…")
-                case .empty:
-                    StatusMessageView(info: "No encontramos información de este artista.")
-                case .failed(let error):
-                    StatusMessageView(
-                        error: error,
-                        actionTitle: "Reintentar"
-                    ) { reloadID += 1 }
-                case .loaded:
-                    EmptyView()
-                }
-
                 Divider()
 
-                Text("Canciones")
-                    .font(.headline)
-
                 if songs.isEmpty {
-                    StatusMessageView(info: "No hay canciones de este artista en la biblioteca.")
-                        .frame(maxWidth: .infinity, minHeight: 120)
+                    StatusMessageView(info: "Este artista no tiene canciones disponibles.")
                 } else {
-                    let likedTrackIDs = Set(libraryStore.likedSongs.map(\.id))
                     TrackTable(
                         tracks: songs,
                         currentTrackID: playback.nowPlaying?.id,
@@ -129,16 +136,59 @@ struct ArtistDetailView: View {
                         }
                     )
                 }
+
+                if !artist.albums.isEmpty {
+                    albumsSection(artist.albums)
+                }
             }
             .padding(24)
         }
     }
 
-    private var loadedArtist: Artist? {
-        if case .loaded(let artist) = loadState {
-            return artist
+    private func albumsSection(_ albums: [CarouselItem]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Álbumes")
+                .font(.headline)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 16) {
+                    ForEach(Array(albums.enumerated()), id: \.offset) { _, album in
+                        if let browseId = album.browseId {
+                            NavigationLink(value: AlbumRoute(browseId: browseId)) {
+                                albumCard(album)
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            albumCard(album)
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
         }
-        return nil
+    }
+
+    private func albumCard(_ album: CarouselItem) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            CachedImage(
+                url: album.thumbnailURL,
+                size: 150,
+                cornerRadius: 8
+            )
+            Text(album.title)
+                .font(.body)
+                .lineLimit(2)
+                .frame(width: 150, alignment: .leading)
+            if let subtitle = album.subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(width: 150, alignment: .leading)
+            }
+        }
+        .frame(width: 150, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     @MainActor

@@ -13,6 +13,7 @@ public enum PlaylistParser {
     public static func parse(from json: [String: Any]) -> PlaylistSummary? {
         let contents = json["contents"] as? [String: Any]
 
+        // TODO: paginación de playlist
         // Shelf de pistas (playlistId + contents con las pistas).
         let shelf = contents.flatMap {
             dig($0, [
@@ -37,6 +38,12 @@ public enum PlaylistParser {
         // Recuento de pistas: número de items del shelf. Si la lista no aparece,
         // se lee del texto de la cabecera (p. ej. "25 canciones").
         let shelfContents = shelf.flatMap { $0["contents"] as? [[String: Any]] } ?? []
+        let tracks = shelfContents.compactMap { wrapper -> Track? in
+            guard let renderer = wrapper["musicResponsiveListItemRenderer"] as? [String: Any] else {
+                return nil
+            }
+            return SearchParser.parseItem(renderer)
+        }
         let trackCount = shelfContents.isEmpty
             ? trackCountFromHeaderText(header)
             : shelfContents.count
@@ -50,7 +57,8 @@ public enum PlaylistParser {
             trackCount: trackCount,
             duration: extractDuration(from: header),
             thumbnailURL: extractThumbnail(from: header),
-            browseId: browseId
+            browseId: browseId,
+            tracks: tracks
         )
     }
 

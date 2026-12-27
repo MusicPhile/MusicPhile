@@ -132,6 +132,11 @@ public final class PlaybackService {
         }
     }
 
+    public func setVolume(_ volume: Double) {
+        let clamped = min(max(volume, 0), 1)
+        player.volume = Float(clamped)
+    }
+
     public func seek(to time: TimeInterval) {
         guard time.isFinite,
               queue.currentEntry != nil,

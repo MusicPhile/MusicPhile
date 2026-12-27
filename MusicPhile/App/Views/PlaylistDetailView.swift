@@ -47,7 +47,8 @@ struct PlaylistDetailView: View {
     }
 
     private func playlistContent(_ playlist: PlaylistSummary) -> some View {
-        ScrollView {
+        let tracks = playlist.tracks
+        return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .top, spacing: 20) {
                     CachedImage(
@@ -78,15 +79,40 @@ struct PlaylistDetailView: View {
                         }
                         .font(.caption)
                         .foregroundStyle(.secondary)
+
+                        Button("Reproducir") {
+                            guard !tracks.isEmpty else { return }
+                            Task { await playback.play(tracks, startingAt: 0) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(tracks.isEmpty)
+                        .padding(.top, 4)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                     Spacer(minLength: 0)
                 }
 
-                // `PlaylistSummary` todavía no expone las pistas (el modelo no
-                // tiene campo `tracks` y `PlaylistParser` solo lee la cabecera),
-                // así que se muestra únicamente la cabecera.
+                Divider()
+
+                if tracks.isEmpty {
+                    StatusMessageView(info: "Esta playlist no tiene canciones disponibles.")
+                } else {
+                    let likedTrackIDs = Set(libraryStore.likedSongs.map(\.id))
+                    TrackTable(
+                        tracks: tracks,
+                        currentTrackID: playback.nowPlaying?.id,
+                        currentDuration: playback.duration,
+                        onPlay: { index, _ in
+                            guard tracks.indices.contains(index) else { return }
+                            Task { await playback.play(tracks, startingAt: index) }
+                        },
+                        likedTrackIDs: likedTrackIDs,
+                        onToggleLike: { track in
+                            libraryStore.toggleLike(track)
+                        }
+                    )
+                }
             }
             .padding(24)
         }

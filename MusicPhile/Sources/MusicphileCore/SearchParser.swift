@@ -141,8 +141,8 @@ enum SearchParser {
                 return typedItem(id: id, kind: .playlist, browseId: playlistId, renderer: renderer)
             }
             if pageType.contains("ARTIST") {
-                let id = browseId ?? "artist-\(extractTitle(from: renderer))"
-                return typedItem(id: id, kind: .artist, browseId: browseId, renderer: renderer)
+                guard let browseId else { return nil }
+                return typedItem(id: browseId, kind: .artist, browseId: browseId, renderer: renderer)
             }
             // Canales de usuario, pódcasts y otros tipos sin categoría.
             return nil

@@ -40,6 +40,8 @@ public struct Artist: Sendable, Identifiable {
     public let monthlyListeners: String?
     public let thumbnailURL: URL?
     public let browseId: String?    // ID público para navegar
+    public let topSongs: [Track]
+    public let albums: [CarouselItem]
     
     public init(
         id: String,
@@ -47,7 +49,9 @@ public struct Artist: Sendable, Identifiable {
         description: String? = nil,
         monthlyListeners: String? = nil,
         thumbnailURL: URL? = nil,
-        browseId: String? = nil
+        browseId: String? = nil,
+        topSongs: [Track] = [],
+        albums: [CarouselItem] = []
     ) {
         self.id = id
         self.name = name
@@ -55,6 +59,8 @@ public struct Artist: Sendable, Identifiable {
         self.monthlyListeners = monthlyListeners
         self.thumbnailURL = thumbnailURL
         self.browseId = browseId
+        self.topSongs = topSongs
+        self.albums = albums
     }
 }
 
@@ -66,6 +72,7 @@ public struct PlaylistSummary: Sendable, Identifiable {
     public let duration: TimeInterval?  // en segundos
     public let thumbnailURL: URL?
     public let browseId: String?
+    public let tracks: [Track]
     
     public init(
         id: String,
@@ -74,7 +81,8 @@ public struct PlaylistSummary: Sendable, Identifiable {
         trackCount: Int? = nil,
         duration: TimeInterval? = nil,
         thumbnailURL: URL? = nil,
-        browseId: String? = nil
+        browseId: String? = nil,
+        tracks: [Track] = []
     ) {
         self.id = id
         self.title = title
@@ -83,6 +91,7 @@ public struct PlaylistSummary: Sendable, Identifiable {
         self.duration = duration
         self.thumbnailURL = thumbnailURL
         self.browseId = browseId
+        self.tracks = tracks
     }
 }
 

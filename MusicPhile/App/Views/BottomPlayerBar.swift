@@ -7,7 +7,7 @@ struct BottomPlayerBar: View {
     @Binding var isQueuePresented: Bool
 
     @State private var isVolumePresented = false
-    @State private var volume: Double = 0.7
+    @AppStorage("playbackVolume") private var volume: Double = 0.7
 
     var body: some View {
         Group {
@@ -22,6 +22,12 @@ struct BottomPlayerBar: View {
         .clipShape(Capsule())
         .padding(.horizontal, 24)
         .padding(.bottom, 16)
+        .onAppear {
+            playback.setVolume(volume)
+        }
+        .onChange(of: volume) { _, newValue in
+            playback.setVolume(newValue)
+        }
     }
 
     private var barContent: some View {
@@ -161,7 +167,7 @@ struct BottomPlayerBar: View {
             Button {
                 isVolumePresented.toggle()
             } label: {
-                Image(systemName: "speaker.wave.2")
+                Image(systemName: volumeSymbolName)
             }
             .buttonStyle(.plain)
             .font(.system(size: 16))
@@ -171,7 +177,7 @@ struct BottomPlayerBar: View {
                     Text("Volumen")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    // TODO: conectar volumen a PlaybackService
+                    // TODO: sincronizar con el volumen del sistema vía CoreAudio (opcional)
                     Slider(value: $volume, in: 0...1)
                         .frame(width: 120)
                         .accessibilityLabel("Volumen")
@@ -179,5 +185,12 @@ struct BottomPlayerBar: View {
                 .padding(12)
             }
         }
+    }
+
+    private var volumeSymbolName: String {
+        if volume <= 0 { return "speaker.slash" }
+        if volume < 0.33 { return "speaker.wave.1" }
+        if volume < 0.66 { return "speaker.wave.2" }
+        return "speaker.wave.3"
     }
 }

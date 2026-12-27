@@ -77,28 +77,30 @@ WEB_REMIX, consulta «michael jackson»):
 
 ## Artistas en búsqueda
 
-Ruta comprobada en `Tests/MusicphileCoreTests/Fixtures/search.json`
-(consulta «daft punk», 31 `musicResponsiveListItemRenderer`):
+Ruta verificada el 26/12/2026 con una búsqueda real de «Daft Punk» (`WEB_REMIX`,
+`hl=es`, `gl=GT`) y en `Tests/MusicphileCoreTests/Fixtures/search.json`:
 
-- **Dónde aparecen:** filas `musicResponsiveListItemRenderer` dentro de
-  `contents.tabbedSearchResultsRenderer.tabs[0].tabRenderer.content.sectionListRenderer.contents[]`
-  (tanto en `itemSectionRenderer.contents[]` como en
-  `musicCardShelfRenderer.contents[]`).
+- **Ruta al item:** `contents.tabbedSearchResultsRenderer.tabs[0].tabRenderer.content.sectionListRenderer.contents[i].itemSectionRenderer.contents[0].musicResponsiveListItemRenderer`
+  (también puede aparecer dentro de `...contents[i].musicCardShelfRenderer.contents[]`).
+  En el fixture sanitizado las dos filas de artista están en `contents[4]` y
+  `contents[17]`.
 - **Tipo:** `navigationEndpoint.browseEndpoint.browseEndpointContextSupportedConfigs.browseEndpointContextMusicConfig.pageType`
   vale `MUSIC_PAGE_TYPE_ARTIST` (2 filas en el fixture: «The Weeknd» y
-  «Kavinsky»).
+  «Kavinsky»). No se clasifican como artistas los canales de usuario
+  (`MUSIC_PAGE_TYPE_USER_CHANNEL`) ni los pódcasts.
+- **`browseId`:** `navigationEndpoint.browseEndpoint.browseId`. En la respuesta
+  real es el identificador público del canal (`UC...`), p. ej.
+  `UClYV6hHlupm_S_ObS1W-DYw` para «The Weeknd». El fixture sanitizado eliminó
+  `browseId`; el parser descarta esas filas y las cuenta en `skipped` cuando
+  falta, y con la respuesta real crea un `SearchItem` de tipo `.artist` usando
+  ese `browseId` como `id` y `browseId`.
 - **Nombre:** `flexColumns[0].musicResponsiveListItemFlexColumnRenderer.text.runs[0].text`.
 - **Miniatura:** `thumbnail.musicThumbnailRenderer.thumbnail.thumbnails[]`
   (se elige la de mayor área; en el fixture son de 60×60 y 120×120).
-- **`browseId`:** el campo real es
-  `navigationEndpoint.browseEndpoint.browseId` (identificador público
-  `UC...` del artista). En el fixture sanitizado ese campo no está presente
-  (se eliminó `browseId` al sanitizar, igual que en álbumes y playlists), así
-  que el parser acepta `browseId = nil` y usa un id local
-  `artist-<nombre>`; cuando la respuesta real traiga `browseId`, se guarda
-  en `SearchItem.browseId`.
-- **Subtítulo:** `flexColumns[1]...runs[]` contiene «Artista», «•» y los
-  usuarios mensuales; no se usa como nombre.
+- **Suscriptores / oyentes mensuales:** `flexColumns[1].musicResponsiveListItemFlexColumnRenderer.text.runs[]`
+  contiene «Artista», « • » y el texto de oyentes, p. ej.
+  «272 M usuarios mensuales». Es solo informativo y no se guarda en
+  `SearchItem`; el nombre del artista sale de `flexColumns[0]`.
 - La tarjeta superior `musicCardShelfRenderer` no se convierte en item de
   artista por sí sola; el parser recorre únicamente los
   `musicResponsiveListItemRenderer`.
