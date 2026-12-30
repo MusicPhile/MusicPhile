@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/Screnshots/Icon.webp" width="128" alt="Musicphile icon">
+</p>
+
 <h1 align="center">Musicphile</h1>
 
 <p align="center">A lightweight, native macOS client for YouTube Music.</p>
@@ -10,7 +14,7 @@
 
 <p align="center">Musicphile is built for people who just want to listen. It uses little memory and CPU, has an Apple Music-style interface, and keeps the focus on the music.</p>
 
-![Musicphile main window](docs/Screnshots/main.png)
+![Musicphile main window](docs/Screnshots/main.webp)
 
 > **Status:** Beta (v0.3.4). Some features are still in progress. See the [Roadmap](#roadmap).
 
