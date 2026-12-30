@@ -1,5 +1,5 @@
+import Combine
 import Foundation
-import Observation
 import os
 
 /// Pista guardada dentro de una playlist creada por el usuario.
@@ -54,12 +54,11 @@ public struct UserPlaylist: Codable, Identifiable, Hashable, Sendable {
 
 /// Almacén local de playlists creadas por el usuario.
 @MainActor
-@Observable
-public final class UserPlaylistStore {
+public final class UserPlaylistStore: ObservableObject {
     private static let debounceNanoseconds: UInt64 = 5_000_000_000
     private static let logger = Logger(subsystem: "com.musicphile", category: "playlists")
 
-    public private(set) var playlists: [UserPlaylist] = []
+    @Published public private(set) var playlists: [UserPlaylist] = []
 
     private let fileURL: URL
     private var saveTask: Task<Void, Never>?
@@ -77,6 +76,22 @@ public final class UserPlaylistStore {
         playlists.insert(playlist, at: 0)
         scheduleSave()
         return playlist
+    }
+
+    public func addTrack(_ track: Track, to playlistID: UUID) {
+        guard let index = playlists.firstIndex(where: { $0.id == playlistID }) else { return }
+        guard !playlists[index].tracks.contains(where: { $0.id == track.id }) else { return }
+        playlists[index].tracks.append(UserPlaylistTrack(track: track))
+        scheduleSave()
+    }
+
+    public func removeTrack(_ trackID: String, from playlistID: UUID) {
+        guard let index = playlists.firstIndex(where: { $0.id == playlistID }) else { return }
+        let before = playlists[index].tracks.count
+        playlists[index].tracks.removeAll { $0.id == trackID }
+        if playlists[index].tracks.count != before {
+            scheduleSave()
+        }
     }
 
     // MARK: - Persistencia

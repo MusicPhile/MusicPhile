@@ -6,8 +6,8 @@ import MusicphileCore
 struct SearchResultsView: View {
     let state: SearchScreenState
     let lastQuery: String
-    let playback: PlaybackService
-    let libraryStore: LibraryStore
+    @ObservedObject var playback: PlaybackService
+    @ObservedObject var libraryStore: LibraryStore
     let onSearch: () -> Void
 
     var body: some View {
@@ -248,18 +248,31 @@ struct SearchResultsView: View {
     }
 
     private func playlistsSection(_ playlists: [SearchItem]) -> some View {
-        HorizontalShelf(
-            title: "Playlists",
-            items: playlists,
-            onSeeAll: nil
-        ) { playlist in
-            if let browseId = playlist.browseId {
-                NavigationLink(value: PlaylistRoute(browseId: browseId)) {
-                    mediaCard(title: playlist.title, subtitle: playlist.artist, thumbnailURL: playlist.thumbnailURL)
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeader("Playlists")
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 160), spacing: 16)],
+                alignment: .leading,
+                spacing: 16
+            ) {
+                ForEach(Array(playlists.enumerated()), id: \.offset) { _, playlist in
+                    if let browseId = playlist.browseId, !browseId.isEmpty {
+                        NavigationLink(value: PlaylistRoute(browseId: browseId)) {
+                            mediaCard(
+                                title: playlist.title,
+                                subtitle: playlist.artist,
+                                thumbnailURL: playlist.thumbnailURL
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        mediaCard(
+                            title: playlist.title,
+                            subtitle: playlist.artist,
+                            thumbnailURL: playlist.thumbnailURL
+                        )
+                    }
                 }
-                .buttonStyle(.plain)
-            } else {
-                mediaCard(title: playlist.title, subtitle: playlist.artist, thumbnailURL: playlist.thumbnailURL)
             }
         }
     }

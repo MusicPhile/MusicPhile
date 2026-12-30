@@ -1,5 +1,5 @@
+import Combine
 import Foundation
-import Observation
 import os
 
 /// Entrada del historial de reproducción.
@@ -30,29 +30,26 @@ public struct PlayHistoryEntry: Codable, Identifiable, Hashable, Sendable {
         self.playedAt = playedAt
     }
 
+    /// Pista reconstruida para reproducirla desde Recientes.
     public var track: Track {
-        Track(
-            id: trackID,
-            title: title,
-            artist: artist,
-            thumbnailURL: thumbnailURL
-        )
+        Track(id: trackID, title: title, artist: artist, thumbnailURL: thumbnailURL)
     }
 }
 
-/// Historial local de canciones reproducidas. Observa el inicio real de
-/// reproducción de `PlaybackService` sin modificarlo.
+/// Historial local de canciones reproducidas, con límite y persistencia con debounce.
 @MainActor
-@Observable
-public final class PlayHistory {
+public final class PlayHistory: ObservableObject {
     public static let limit = 500
     private static let debounceNanoseconds: UInt64 = 5_000_000_000
     private static let logger = Logger(subsystem: "com.musicphile", category: "history")
 
-    public private(set) var entries: [PlayHistoryEntry] = []
+    @Published public private(set) var entries: [PlayHistoryEntry] = []
 
     private let fileURL: URL
     private var saveTask: Task<Void, Never>?
+
+    /// Suscripción al evento de inicio de pista. Se cancela al destruir el historial.
+    private var startCancellable: AnyCancellable?
 
     public init(playback: PlaybackService? = nil, fileURL: URL? = nil) {
         self.fileURL = fileURL ?? Self.defaultFileURL()
@@ -62,7 +59,8 @@ public final class PlayHistory {
         }
     }
 
-    /// Registra una entrada al empezar a sonar una pista.
+    /// Registra una entrada nueva al principio de la lista.
+    /// Si supera el límite, se descartan las más antiguas.
     public func record(
         track: Track,
         albumTitle: String? = nil,
@@ -83,27 +81,20 @@ public final class PlayHistory {
         scheduleSave()
     }
 
-    // MARK: - Observación de inicio de reproducción
+    // MARK: - Observación del evento de inicio
 
+    /// Escucha `trackStart`. Cada evento registra exactamente una entrada.
+    /// Como el evento solo lo publica `playCurrentEntry`, reiniciar una pista
+    /// con «anterior» no genera un registro nuevo.
     private func observePlayback(_ playback: PlaybackService) {
-        withObservationTracking {
-            _ = playback.status
-        } onChange: { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.observePlayback(playback)
-                self.recordIfPlaybackStarted(playback)
+        startCancellable = playback.$trackStart
+            .compactMap { $0 }   // ignora el valor inicial nil
+            .sink { [weak self] start in
+                // El sink no está aislado al actor principal; saltamos explícitamente.
+                Task { @MainActor [weak self] in
+                    self?.record(track: start.track)
+                }
             }
-        }
-    }
-
-    private func recordIfPlaybackStarted(_ playback: PlaybackService) {
-        guard playback.status == "Reproduciendo",
-              playback.playbackState == .playing,
-              let track = playback.nowPlaying else {
-            return
-        }
-        record(track: track)
     }
 
     // MARK: - Persistencia
@@ -118,6 +109,7 @@ public final class PlayHistory {
             .appendingPathComponent("history.json")
     }
 
+    /// Carga el historial. Si el archivo está dañado, empieza vacío y lo registra.
     private func loadFromDisk() {
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
         do {
@@ -138,6 +130,7 @@ public final class PlayHistory {
         }
     }
 
+    /// Guarda con debounce: cada cambio reinicia la espera de 5 s.
     private func scheduleSave() {
         saveTask?.cancel()
         saveTask = Task { [weak self] in
@@ -152,6 +145,7 @@ public final class PlayHistory {
         }
     }
 
+    /// Escribe el archivo de forma atómica para no dejarlo a medias si la app se cierra.
     private func writeToDisk() {
         do {
             let directory = fileURL.deletingLastPathComponent()

@@ -8,7 +8,7 @@ import MusicphileCore
 /// `LazyVStack` dentro de `ScrollView`, así que solo se dibujan las filas
 /// visibles y las carátulas se cargan de forma diferida mediante `CachedImage`.
 struct QueueView: View {
-    let playback: PlaybackService
+    @ObservedObject var playback: PlaybackService
 
     private var entries: [QueueEntry] {
         playback.queue.entries

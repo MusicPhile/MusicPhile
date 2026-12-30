@@ -1,18 +1,32 @@
 import AVFoundation
-import Observation
+import Combine
 
+/// Servicio de reproducción. Es el único que toca `AVPlayer`.
+/// Coordina la cola, la resolución de streams, la precarga de radio y el Now Playing.
 @MainActor
-@Observable
-public final class PlaybackService {
-    public private(set) var queue: PlaybackQueue
-    public private(set) var playbackState: PlaybackState = .idle
-    public private(set) var status = "Listo"
-    public private(set) var playbackError: MusicphileError?
+public final class PlaybackService: ObservableObject {
+
+    /// NUEVO: evento publicado una vez por pista que empieza a sonar.
+    /// El historial lo usa en lugar de leer el texto de `status`, que se repite
+    /// al reiniciar una pista y provocaba entradas duplicadas.
+    public struct TrackStart: Equatable, Sendable {
+        public let id: UUID
+        public let track: Track
+    }
+
+    @Published public private(set) var queue: PlaybackQueue
+    @Published public private(set) var playbackState: PlaybackState = .idle
+    @Published public private(set) var status = "Listo"
+    @Published public private(set) var playbackError: MusicphileError?
+
+    /// NUEVO: último inicio de pista. `nil` hasta que suena la primera.
+    @Published public private(set) var trackStart: TrackStart?
+
+    /// Última posición publicada por el observador periódico de `AVPlayer`.
+    @Published public private(set) var currentTime: TimeInterval = 0
 
     public var nowPlayingController: NowPlayingController? {
-        didSet {
-            publishNowPlaying()
-        }
+        didSet { publishNowPlaying() }
     }
 
     public var isPlaying: Bool {
@@ -23,9 +37,7 @@ public final class PlaybackService {
         queue.currentEntry?.track
     }
 
-    /// Última posición publicada por el observador periódico de `AVPlayer`.
-    public private(set) var currentTime: TimeInterval = 0
-
+    /// Duración conocida de la pista: primero la de `/player`, después la del asset.
     public var duration: TimeInterval {
         if trackDuration > 0 {
             return trackDuration
@@ -39,6 +51,8 @@ public final class PlaybackService {
 
     private let client: InnerTubeClient
     private let player = AVPlayer()
+
+    // Tareas y observadores. Cada uno se cancela al cambiar de pista.
     private var endTask: Task<Void, Never>?
     private var failureTask: Task<Void, Never>?
     private var statusObservation: NSKeyValueObservation?
@@ -46,9 +60,13 @@ public final class PlaybackService {
     private var resolveTask: Task<ResolvedAudioStream, any Error>?
     private var radioTask: Task<Void, Never>?
     private var durationTask: Task<Void, Never>?
+
+    // Contadores de generación: descartan respuestas tardías de una pista anterior.
     private var playGeneration = 0
     private var radioGeneration = 0
     private var radioSourceEntryID: UUID?
+
+    /// Duración de la pista actual en segundos. Viene de `/player` (ver `ResolvedAudioStream`).
     private var trackDuration: TimeInterval = 0
 
     public init(client: InnerTubeClient, queue: PlaybackQueue = PlaybackQueue()) {
@@ -56,18 +74,21 @@ public final class PlaybackService {
         self.queue = queue
     }
 
-    // MARK: - Reproducción
+    // MARK: - Comandos de reproducción
 
+    /// Reproduce una pista sola, sin contexto.
     public func play(_ track: Track) async {
         await play([track], startingAt: 0)
     }
 
+    /// Reproduce una pista dentro de una lista de contexto (álbum, playlist, resultados).
     public func play(_ track: Track, in context: [Track]) async {
         let tracks = context.isEmpty ? [track] : context
         let index = tracks.firstIndex(where: { $0.id == track.id }) ?? 0
         await play(tracks, startingAt: index)
     }
 
+    /// Reemplaza el contexto de la cola y empieza en `index`.
     public func play(_ tracks: [Track], startingAt index: Int) async {
         guard !tracks.isEmpty else { return }
         queue.startContext(tracks, startingAt: index)
@@ -75,10 +96,13 @@ public final class PlaybackService {
         await playCurrentEntry()
     }
 
+    /// Reproduce una entrada concreta de la cola.
     public func playEntry(_ entry: QueueEntry) async {
         await playEntry(id: entry.id)
     }
 
+    /// Reproduce la entrada de la cola con ese identificador.
+    /// Si es de autoplay, la radio anterior deja de ser válida.
     public func playEntry(id: UUID) async {
         guard let index = queue.entries.firstIndex(where: { $0.id == id }) else { return }
         let changesContext = queue.entries[index].section == .autoplay
@@ -97,6 +121,7 @@ public final class PlaybackService {
         queue.addToQueue(track)
     }
 
+    /// Reanuda la reproducción, o inicia la pista actual si estaba detenida.
     public func play() {
         switch playbackState {
         case .playing:
@@ -114,6 +139,7 @@ public final class PlaybackService {
         }
     }
 
+    /// Pausa y guarda la posición actual para poder reanudar.
     public func pause() {
         guard playbackState == .playing else { return }
         player.pause()
@@ -137,11 +163,14 @@ public final class PlaybackService {
         }
     }
 
+    /// Volumen propio de la app (0 a 1). No cambia el volumen del sistema.
     public func setVolume(_ volume: Double) {
         let clamped = min(max(volume, 0), 1)
         player.volume = Float(clamped)
     }
 
+    /// Mueve la reproducción a una posición exacta, sin tolerancia.
+    /// Solo actúa si hay pista y está sonando o en pausa.
     public func seek(to seconds: Double) {
         guard seconds.isFinite,
               queue.currentEntry != nil,
@@ -167,6 +196,7 @@ public final class PlaybackService {
         queue.cycleRepeatMode()
     }
 
+    /// Pasa a la siguiente pista de la cola. Si no hay, detiene la reproducción.
     public func next() async {
         guard queue.next() != nil else {
             stopAtEndOfQueue()
@@ -175,6 +205,7 @@ public final class PlaybackService {
         await playCurrentEntry()
     }
 
+    /// Si la pista lleva más de 3 segundos, la reinicia; si no, va a la anterior.
     public func previous() async {
         let seconds = player.currentTime().seconds
         let currentTime = seconds.isFinite ? seconds : 0
@@ -188,7 +219,7 @@ public final class PlaybackService {
         restartCurrentTrack()
     }
 
-    // MARK: - Integración con la cola
+    // MARK: - Regla de «anterior» (pura, probable en pruebas)
 
     nonisolated static func previousAction(currentTime: TimeInterval) -> PreviousAction {
         currentTime <= 3 ? .previousTrack : .restartCurrent
@@ -199,6 +230,10 @@ public final class PlaybackService {
         case restartCurrent
     }
 
+    // MARK: - Reproducción de la entrada actual
+
+    /// Resuelve el stream de la pista actual y la pone a sonar.
+    /// Cancela cualquier resolución anterior y descarta su resultado si llega tarde.
     private func playCurrentEntry() async {
         guard let entry = queue.currentEntry else {
             resolveTask?.cancel()
@@ -209,12 +244,16 @@ public final class PlaybackService {
             return
         }
 
+        // Si la radio se pidió para otra entrada, ya no sirve.
         if let radioSourceEntryID, radioSourceEntryID != entry.id {
             invalidateRadioRequest()
         }
 
+        // Nueva generación: cualquier respuesta de la generación anterior se ignora.
         playGeneration += 1
         let generation = playGeneration
+
+        // Limpia el estado de la pista anterior.
         resolveTask?.cancel()
         endTask?.cancel()
         endTask = nil
@@ -237,31 +276,45 @@ public final class PlaybackService {
 
         do {
             let stream = try await task.value
+            // Si mientras esperábamos cambió la pista, esta respuesta ya no aplica.
             guard generation == playGeneration, queue.currentEntry?.id == entry.id else { return }
             resolveTask = nil
+
             let asset = AVURLAsset(url: stream.url)
             let item = AVPlayerItem(asset: asset)
+
+            // La duración de /player es la correcta. Se fija el fin para que
+            // AVPlayer no siga en silencio hasta la duración inflada del archivo.
             let resolvedDuration = stream.duration
             if let resolvedDuration {
                 item.forwardPlaybackEndTime = CMTime(seconds: resolvedDuration, preferredTimescale: 44100)
             }
             let knownDuration = resolvedDuration ?? Self.seconds(from: item.duration) ?? 0
             trackDuration = knownDuration
+
             player.replaceCurrentItem(with: item)
             player.play()
             playbackState = .playing
             startTimeObserverIfNeeded()
             playbackError = nil
             status = "Reproduciendo"
+
+            // NUEVO: evento de inicio real, una vez por pista que empieza a sonar.
+            trackStart = TrackStart(id: UUID(), track: entry.track)
+
             observeEnd(of: item)
             publishNowPlaying(position: 0, duration: knownDuration)
 
+            // Notificación de la canción. Si no hay permiso o portada, no bloquea nada.
             let artwork: CGImage? = await artworkForNotification(track: entry.track)
             await TrackNotifier.shared.notify(track: entry.track, artwork: artwork)
 
+            // Sin duración de /player, se pide al asset en segundo plano.
             if resolvedDuration == nil {
                 loadDuration(of: asset, for: entry.id)
             }
+
+            // Si quedan pocas pistas, pide la radio para rellenar el autoplay.
             requestRadioIfNeeded()
         } catch {
             guard generation == playGeneration else { return }
@@ -269,6 +322,7 @@ public final class PlaybackService {
                 return
             }
             resolveTask = nil
+
             let mapped: MusicphileError
             if let musicphileError = error as? MusicphileError {
                 mapped = musicphileError
@@ -282,6 +336,7 @@ public final class PlaybackService {
         }
     }
 
+    /// Pide la duración al asset sin bloquear la reproducción.
     private func loadDuration(of asset: AVURLAsset, for entryID: UUID) {
         durationTask?.cancel()
         durationTask = Task { [weak self] in
@@ -301,6 +356,7 @@ public final class PlaybackService {
         }
     }
 
+    /// Portada para la notificación: primero memoria, después disco. Nunca descarga red.
     private func artworkForNotification(track: Track) async -> CGImage? {
         guard let url = track.thumbnailURL else { return nil }
         if let image = await ImageCache.shared.memoryImage(for: url, maxPixel: 600) {
@@ -310,6 +366,9 @@ public final class PlaybackService {
         return ImageCache.decode(data: data, maxPixel: 600)
     }
 
+    // MARK: - Fin de pista y fallos
+
+    /// Escucha el fin de la pista y los fallos de reproducción de este item.
     private func observeEnd(of item: AVPlayerItem) {
         endTask?.cancel()
         failureTask?.cancel()
@@ -350,9 +409,11 @@ public final class PlaybackService {
         }
     }
 
+    /// Mapea un fallo de AVPlayer a `MusicphileError` y publica el estado de error.
     private func handlePlaybackFailure(_ error: Error?, for item: AVPlayerItem) {
         guard player.currentItem === item, playbackError == nil else { return }
         stopTimeObserver()
+
         let mapped: MusicphileError
         if let error {
             mapped = MusicphileError(from: error)
@@ -362,12 +423,14 @@ public final class PlaybackService {
                 context: "playback"
             )
         }
+
         playbackError = mapped
         playbackState = .failed
         status = "Error: \(mapped.userMessage)"
         publishNowPlaying()
     }
 
+    /// Avanza a la siguiente pista al terminar la actual.
     private func trackDidEnd(for item: AVPlayerItem) async {
         guard player.currentItem === item else { return }
         guard queue.next() != nil else {
@@ -377,6 +440,7 @@ public final class PlaybackService {
         await playCurrentEntry()
     }
 
+    /// Detiene todo al llegar al final de la cola y limpia el estado.
     private func stopAtEndOfQueue() {
         playGeneration += 1
         resolveTask?.cancel()
@@ -400,6 +464,7 @@ public final class PlaybackService {
         status = "Fin de la cola"
     }
 
+    /// Vuelve al inicio de la pista actual sin cambiar de pista.
     private func restartCurrentTrack() {
         guard queue.currentEntry != nil, player.currentItem != nil else { return }
         player.seek(to: .zero)
@@ -411,6 +476,9 @@ public final class PlaybackService {
         publishNowPlaying(position: 0)
     }
 
+    // MARK: - Progreso
+
+    /// Observador periódico de 1 Hz. Se crea una vez y se cancela al pausar.
     private func startTimeObserverIfNeeded() {
         guard timeObserver == nil else { return }
         let interval = CMTime(seconds: 1, preferredTimescale: 600)
@@ -428,6 +496,7 @@ public final class PlaybackService {
         self.timeObserver = nil
     }
 
+    /// Envía el estado al Now Playing del sistema.
     private func publishNowPlaying(
         position: TimeInterval? = nil,
         duration: TimeInterval? = nil
@@ -445,8 +514,10 @@ public final class PlaybackService {
         return seconds.isFinite && seconds >= 0 ? seconds : nil
     }
 
-    // MARK: - Radio / autoplay
+    // MARK: - Radio (autoplay)
 
+    /// Pide la radio de la pista actual si quedan menos de 2 pistas después de ella.
+    /// Solo hay una petición activa a la vez.
     private func requestRadioIfNeeded() {
         guard let current = queue.currentEntry else { return }
 
@@ -474,6 +545,7 @@ public final class PlaybackService {
                     sourceVideoID: sourceVideoID
                 )
             } catch {
+                // Un fallo de radio no detiene la reproducción; simplemente no hay autoplay.
                 self?.finishRadio(
                     nil,
                     generation: generation,
@@ -484,6 +556,7 @@ public final class PlaybackService {
         }
     }
 
+    /// Añade las pistas de radio al autoplay, si la petición sigue siendo válida.
     private func finishRadio(
         _ tracks: [Track]?,
         generation: Int,
@@ -494,11 +567,13 @@ public final class PlaybackService {
         radioTask = nil
         guard let tracks, !tracks.isEmpty else { return }
 
+        // Excluye la pista de origen para no repetirla.
         let filtered = tracks.filter { $0.id != sourceVideoID }
         guard !filtered.isEmpty else { return }
         queue.addToAutoplay(filtered)
     }
 
+    /// Descarta la radio pendiente y marca como obsoletas las respuestas en vuelo.
     private func invalidateRadioRequest() {
         radioGeneration += 1
         radioTask?.cancel()

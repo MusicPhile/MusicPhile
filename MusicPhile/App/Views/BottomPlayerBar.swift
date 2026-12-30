@@ -3,7 +3,7 @@ import MusicphileCore
 
 /// Barra de reproducción flotante dentro de la columna de detalle.
 struct BottomPlayerBar: View {
-    let playback: PlaybackService
+    @ObservedObject var playback: PlaybackService
     @Binding var isQueuePresented: Bool
 
     @State private var isVolumePresented = false

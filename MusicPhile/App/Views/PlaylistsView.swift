@@ -3,7 +3,7 @@ import MusicphileCore
 
 /// Vista de «Todas las playlist»: playlists creadas por el usuario.
 struct PlaylistsView: View {
-    let store: UserPlaylistStore
+    @ObservedObject var store: UserPlaylistStore
 
     @State private var isCreating = false
     @State private var draftName = ""
@@ -45,9 +45,9 @@ struct PlaylistsView: View {
             } else {
                 ScrollView {
                     LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 160))],
+                        columns: [GridItem(.adaptive(minimum: 160), spacing: 16)],
                         alignment: .leading,
-                        spacing: 20
+                        spacing: 16
                     ) {
                         ForEach(store.playlists) { playlist in
                             playlistCell(playlist)

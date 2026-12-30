@@ -5,8 +5,8 @@ import MusicphileCore
 /// canciones más escuchadas y carrusel horizontal de álbumes.
 struct ArtistDetailView: View {
     let client: InnerTubeClient
-    let playback: PlaybackService
-    let libraryStore: LibraryStore
+    @ObservedObject var playback: PlaybackService
+    @ObservedObject var libraryStore: LibraryStore
     let name: String
     let browseId: String?
     let thumbnailURL: URL?
@@ -221,18 +221,20 @@ struct ArtistDetailView: View {
     @ViewBuilder
     private func topSongsSection(likedTrackIDs: Set<String>) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("Top canciones")
-                    .font(.title2)
-                Image(systemName: "chevron.right")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-            .onTapGesture {
+            Button {
                 showTopSongs = true
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("Top canciones")
+                        .font(.title2)
+                    Image(systemName: "chevron.right")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
 
             let visibleSongs = Array(artistSongs.prefix(5))
             TrackTable(
@@ -327,7 +329,8 @@ struct ArtistDetailView: View {
                 let runs = basic["title"] as? [String: Any],
                 let titleRuns = runs["runs"] as? [[String: Any]],
                 let title = titleRuns.first?["text"] as? String,
-                title == "Álbumes",
+                title.caseInsensitiveCompare("Álbumes") == .orderedSame
+                    || title.caseInsensitiveCompare("Albums") == .orderedSame,
                 let moreContent = header["moreContentButton"] as? [String: Any],
                 let endpoint = dig(moreContent, [
                     "buttonRenderer", "navigationEndpoint", "browseEndpoint"

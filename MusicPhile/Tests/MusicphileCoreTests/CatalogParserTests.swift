@@ -6,7 +6,7 @@ import Foundation
     let url = try #require(Bundle.module.url(forResource: "album", withExtension: "json", subdirectory: "Fixtures"))
     let data = try Data(contentsOf: url)
     let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-    let album = try #require(AlbumParser.parse(from: json))
+    let album = try #require(AlbumParser.parse(from: json, browseId: "MPREb_7ltM34kr0mH"))
     let tracks = try #require(album.tracks)
     #expect(!tracks.isEmpty)
 }
@@ -15,7 +15,7 @@ import Foundation
     let url = try #require(Bundle.module.url(forResource: "album", withExtension: "json", subdirectory: "Fixtures"))
     let data = try Data(contentsOf: url)
     let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-    let album = try #require(AlbumParser.parse(from: json))
+    let album = try #require(AlbumParser.parse(from: json, browseId: "MPREb_7ltM34kr0mH"))
     // Valores verificados directamente en album.json:
     // title.runs[0] = "Discovery", straplineTextOne.runs[0] = "Daft Punk",
     // subtitle.runs = ["Álbum", " • ", "2001"], secondSubtitle.runs[0] = "14 canciones".

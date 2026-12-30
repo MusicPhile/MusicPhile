@@ -5,8 +5,8 @@ import MusicphileCore
 /// carátulas. La carga se hace una sola vez al aparecer la vista.
 struct HomeContentView: View {
     let client: InnerTubeClient
-    let library: LibraryModel
-    let playback: PlaybackService
+    @ObservedObject var library: LibraryModel
+    @ObservedObject var playback: PlaybackService
 
     var body: some View {
         switch library.homeState {
@@ -43,7 +43,7 @@ struct HomeContentView: View {
 /// desplazamiento con clic en los bordes.
 private struct HomeSectionRow: View {
     let section: HomeSection
-    let playback: PlaybackService
+    @ObservedObject var playback: PlaybackService
 
     var body: some View {
         HorizontalShelf(

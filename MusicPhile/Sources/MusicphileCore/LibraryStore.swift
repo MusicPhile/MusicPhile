@@ -1,5 +1,5 @@
+import Combine
 import Foundation
-import Observation
 import os
 
 /// Canción marcada con «Me gusta» en la biblioteca local.
@@ -76,14 +76,13 @@ public struct SavedArtist: Codable, Identifiable, Hashable, Sendable {
 /// Almacén local de canciones con «Me gusta», álbumes guardados y artistas
 /// seguidos. Las listas empiezan vacías y se persisten con debounce.
 @MainActor
-@Observable
-public final class LibraryStore {
+public final class LibraryStore: ObservableObject {
     private static let debounceNanoseconds: UInt64 = 5_000_000_000
     private static let logger = Logger(subsystem: "com.musicphile", category: "library")
 
-    public private(set) var likedSongs: [LikedSong] = []
-    public private(set) var savedAlbums: [SavedAlbum] = []
-    public private(set) var followedArtists: [SavedArtist] = []
+    @Published public private(set) var likedSongs: [LikedSong] = []
+    @Published public private(set) var savedAlbums: [SavedAlbum] = []
+    @Published public private(set) var followedArtists: [SavedArtist] = []
 
     private let fileURL: URL
     private var saveTask: Task<Void, Never>?

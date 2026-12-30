@@ -1,5 +1,5 @@
+import Combine
 import Foundation
-import Observation
 import MusicphileCore
 
 /// Estado de carga de la pantalla de inicio.
@@ -50,15 +50,14 @@ struct PlaylistItem: Identifiable, Hashable {
 /// Agrega el catálogo visible de la interfaz sin tocar red, parsers ni cola.
 /// Las peticiones se hacen una sola vez con los métodos públicos existentes.
 @MainActor
-@Observable
-final class LibraryModel {
-    private(set) var homeState: HomeLoadState = .idle
-    private(set) var homeSections: [HomeSection] = []
-    private(set) var songs: [SongItem] = []
-    private(set) var albums: [AlbumItem] = []
-    private(set) var artists: [ArtistItem] = []
-    private(set) var playlists: [PlaylistItem] = []
-    private(set) var isLoadingStarterCatalog = false
+final class LibraryModel: ObservableObject {
+    @Published private(set) var homeState: HomeLoadState = .idle
+    @Published private(set) var homeSections: [HomeSection] = []
+    @Published private(set) var songs: [SongItem] = []
+    @Published private(set) var albums: [AlbumItem] = []
+    @Published private(set) var artists: [ArtistItem] = []
+    @Published private(set) var playlists: [PlaylistItem] = []
+    @Published private(set) var isLoadingStarterCatalog = false
 
     private var didLoadHome = false
     private var didLoadStarterCatalog = false

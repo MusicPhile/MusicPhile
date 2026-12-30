@@ -1,13 +1,18 @@
-<<<<<<< HEAD
 <h1 align="center">Musicphile</h1>
 
 <p align="center">A lightweight, native macOS client for YouTube Music.</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/macOS-15.6%2B-blue" alt="macOS 15.6+">
+  <img src="https://img.shields.io/badge/SwiftUI-native-orange" alt="SwiftUI">
+  <img src="https://img.shields.io/badge/license-GPL--3.0-green" alt="License GPL-3.0">
+</p>
 
 <p align="center">Musicphile is built for people who just want to listen. It uses little memory and CPU, has an Apple Music-style interface, and keeps the focus on the music.</p>
 
 ![Musicphile main window](docs/Screnshots/main.png)
 
-> **Status:** Beta (v0.2.0). Some features are still in progress. See the [Roadmap](#roadmap).
+> **Status:** Beta (v0.3.4). Some features are still in progress. See the [Roadmap](#roadmap).
 
 ---
 
@@ -15,26 +20,28 @@
 
 Musicphile is built natively with Swift and SwiftUI, not with a web wrapper. That keeps memory and CPU use low and lets it integrate with macOS: Control Center, media keys and the system's audio stack.
 
-On an Intel Mac mini running macOS 26, playback measured about 70–80 MB of memory. See [performance](docs/performance.md) for the full measurements.
+On an Intel Mac mini, playback measured about 70–80 MB of memory. See [performance](docs/performance.md) for the full measurements.
 
 ## Features
 
-- **Search** with results grouped by type: top results, artists, albums, songs and playlists.
-- **Albums** with full track listings, playable from the list or from the start.
-- **Playback queue** with context, user and autoplay sections, plus radio-based autoplay.
-- **Now Playing** integration: Control Center, media keys and playback controls, even with the window closed.
-- **Recents**: your playback history, from the first song you played.
+- **Home and Radio** sections to discover and start listening quickly.
+- **Search** with results grouped by type: top results, artists, albums, songs and playlists, plus filter tabs.
+- **Albums and artists** with full track listings, top songs and discography, playable from any track.
+- **Playlists** browser and detail views, plus local library sections (recently played, artists, albums and songs).
+- **Playback queue** with context, user and autoplay sections, shuffle, repeat modes, «play next» / «add to queue» and radio-based autoplay.
+- **Now Playing** integration: Control Center, media keys and playback controls, plus in-app volume control.
+- **Track context menu** and theme accents based on album artwork.
+- **Settings** view and clean split-view navigation.
 
 ## Requirements
 
-- macOS 26 or later, on Intel (x86_64).
-
-> Apple Silicon (arm64) builds have not been tested yet.
+- **macOS 15.6 (Sequoia) or later.** macOS Monterey (12.x) and earlier versions are **not supported**.
+- Built and tested on **Intel (x86_64)**. Apple Silicon (arm64) builds have not been tested yet.
 
 ## Installation
 
 1. Go to the [Releases](https://github.com/Rodrxx-264/MusicPhile/releases) page.
-2. Under **Assets**, click the file whose name ends in `.zip` to download it.
+2. Under **Assets**, download the `.zip` file.
 3. Open the downloaded `.zip` file from your Downloads folder.
 4. In the window that appears, drag the **MusicPhile** icon onto the **Applications** folder.
 5. Open **MusicPhile** from your Applications folder.
@@ -49,21 +56,36 @@ xattr -dr com.apple.quarantine /Applications/MusicPhile.app
 
 Then open the app again. This removes the download quarantine flag from the app. Only do this for apps you trust, and only from this project's official releases.
 
+### Building from source
+
+Requirements: **Xcode 16 or later** on macOS 15.6+.
+
+```bash
+git clone https://github.com/Rodrxx-264/MusicPhile.git
+cd MusicPhile
+open MusicPhile.xcodeproj
+```
+
+Or build from the command line:
+
+```bash
+xcodebuild -scheme Musicphile -destination 'platform=macOS' build
+```
+
 ## Using Musicphile
 
-- Search for an artist, album, song or playlist from the search bar at the top.
-- Filter results with the tabs under the search bar, or browse them in the order shown.
+- Browse **Home**, **Radio** or search for an artist, album, song or playlist from the sidebar.
+- Filter search results with the tabs under the search bar, or browse them in the order shown.
 - Click an album cover to open its tracks, then press play on any track.
-- Add songs to the queue from the menu on each track. The queue opens from the button in the player bar.
-- Your playback history is in **Recents**.
+- Use the context menu on any track to play it next, add it to the queue or open related actions.
+- Open the **Queue** from the player bar to reorder, shuffle or change repeat mode.
+- Your playback history is in **Recents**, and the **Settings** view lets you customize the app.
 
 ## Roadmap
 
-- [ ] Playlist page with tracks
-- [ ] Artist page with top songs and discography
 - [ ] Google account sign-in and synced library
 - [ ] Lyrics
-- [ ] Track options menu and volume control connected to playback
+- [ ] Sync volume control with system volume (CoreAudio)
 - [ ] Performance report for the 1.0 release
 - [ ] Apple Silicon (arm64) build and testing
 - [ ] iOS version
@@ -73,15 +95,18 @@ Then open the app again. This removes the download quarantine flag from the app.
 
 Musicphile has two layers:
 
-- **`MusicphileCore`**: a Swift package with the network client, parsers, models, queue, playback service and image cache. It has no UI code and is covered by tests.
+- **`MusicphileCore`**: a Swift package (`MusicPhile/Package.swift`) with the network client, parsers, models, queue, playback service and image cache. It has no UI code and is covered by tests.
 - **The app**: SwiftUI views, navigation and system integration.
 
-Playback uses `AVPlayer` with direct audio streams. WebKit is used only for sign-in, which is not implemented yet.
+Playback uses `AVPlayer` with direct audio streams. WebKit is only planned for future sign-in support, which is not implemented yet.
 
 Technical documentation lives in [`docs/`](docs/):
 
+- [`compatibility.md`](docs/compatibility.md): supported macOS versions and compatibility notes.
 - [`innertube.md`](docs/innertube.md): endpoints, client profiles and response structures.
 - [`performance.md`](docs/performance.md): memory and CPU measurements.
+- [`queue-rules.md`](docs/queue-rules.md): queue model, shuffle and repeat rules.
+- [`audio-quality.md`](docs/audio-quality.md): audio volume behavior and limitations.
 - [`errors.md`](docs/errors.md): user-facing error states.
 - [`images.md`](docs/images.md): image cache limits and behavior.
 
@@ -102,10 +127,3 @@ Contributions are welcome. Read [`AGENTS.md`](AGENTS.md) first; it describes the
 ## License
 
 Musicphile is licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE).
-=======
-
-
-## Licencia
-
-Este proyecto está bajo la licencia GPL-3.0. Ver [LICENSE](LICENSE).
->>>>>>> c375a5a (integracion de capturas para el readme)

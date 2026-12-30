@@ -1,129 +1,205 @@
 import Foundation
 
+/// Parser de la respuesta `/browse` de un artista (perfil WEB_REMIX).
+///
+/// Rutas verificadas en `Fixtures/artist.json`:
+/// - Cabecera: `header.musicImmersiveHeaderRenderer` (nombre, descripción, oyentes, miniatura).
+/// - Lista principal: `contents.singleColumnBrowseResultsRenderer.tabs[0].tabRenderer
+///   .content.sectionListRenderer.contents[]`.
+///   - El primer elemento es el shelf de canciones (`musicShelfRenderer`).
+///   - Los carruseles de álbumes son `musicCarouselShelfRenderer`.
+///
+/// Cambios respecto a la versión anterior:
+/// 1. Se lee el endpoint «Más» del carrusel de álbumes (`moreContentButton`),
+///    documentado en docs/innertube.md. Así la página puede abrir la discografía completa.
+/// 2. El carrusel de álbumes se elige por título («Álbumes») y, si no existe, por contenido.
+/// 3. Se reutiliza `SearchParser.parseItem` para las canciones, en lugar de copiar la lógica.
+/// 4. El `browseId` del artista lo recibe el parser del caller, porque no aparece en la cabecera.
 public enum ArtistParser {
-    /// Parsea la respuesta de /browse de un artista.
-    /// El nombre y la descripción se leen de la cabecera (verificado en artist.json).
-    /// El browseId se recibe como parámetro porque no aparece en la cabecera.
+
+    /// Endpoint de la discografía completa: identificador y parámetros.
+    private typealias MoreEndpoint = (browseId: String, params: String?)
+
+    /// - Parameters:
+    ///   - json: respuesta completa de `/browse`.
+    ///   - browseId: identificador del canal del artista (`UC...`) que se pidió.
+    /// - Returns: `nil` solo si falta el nombre en la cabecera.
     public static func parse(from json: [String: Any], browseId: String) -> Artist? {
-        guard let name = dig(json, [
-            "header", "musicImmersiveHeaderRenderer", "title", "runs", 0, "text"
-        ]) as? String, !name.isEmpty else { return nil }
-
+        // 1. Cabecera: el nombre es obligatorio.
         let header = dig(json, ["header", "musicImmersiveHeaderRenderer"]) as? [String: Any] ?? [:]
-        let description = dig(header, ["description", "runs", 0, "text"]) as? String
-        let monthlyListeners = dig(header, ["monthlyListenerCount", "runs", 0, "text"]) as? String
+        guard let name = runText(header["title"]) else { return nil }
 
-        let thumbs = dig(header, [
-            "thumbnail", "musicThumbnailRenderer", "thumbnail", "thumbnails"
+        // 2. Secciones de la lista principal.
+        let sections = dig(json, [
+            "contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer",
+            "content", "sectionListRenderer", "contents"
         ]) as? [[String: Any]] ?? []
-        let thumbnailURL = thumbs
-            .max { intValue($0["width"]) < intValue($1["width"]) }
-            .flatMap { $0["url"] as? String }
-            .flatMap(URL.init(string:))
 
-        let topSongs = parseTopSongs(from: json)
-        let albums = parseAlbums(from: json)
+        // 3. Canciones principales (primer shelf de la lista).
+        let topSongs = topSongs(in: sections)
+
+        // 4. Álbumes y enlace a la discografía completa.
+        let albums = albumCarousel(in: sections)
 
         return Artist(
             id: browseId,
             name: name,
-            description: description,
-            monthlyListeners: monthlyListeners,
-            thumbnailURL: thumbnailURL,
+            description: runText(header["description"]),
+            monthlyListeners: runText(header["monthlyListenerCount"]),
+            thumbnailURL: bestThumbnailURL(dig(header, [
+                "thumbnail", "musicThumbnailRenderer", "thumbnail", "thumbnails"
+            ])),
             browseId: browseId,
             topSongs: topSongs,
-            albums: albums
+            albums: albums.items,
+            albumsBrowseId: albums.more?.browseId,
+            albumsParams: albums.more?.params
         )
     }
 
-    // MARK: - Canciones y carruseles
+    // MARK: - Canciones principales
 
-    /// Ruta verificada en `Fixtures/artist.json`:
-    /// `contents.singleColumnBrowseResultsRenderer.tabs[0].tabRenderer.content
-    /// .sectionListRenderer.contents[0].musicShelfRenderer.contents[]`
-    private static func parseTopSongs(from json: [String: Any]) -> [Track] {
-        let shelfContents = dig(json, [
-            "contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer",
-            "content", "sectionListRenderer", "contents", 0, "musicShelfRenderer", "contents"
-        ]) as? [[String: Any]] ?? []
-
-        return shelfContents.compactMap { wrapper in
-            guard let renderer = wrapper["musicResponsiveListItemRenderer"] as? [String: Any] else {
+    /// Lee las filas del primer `musicShelfRenderer` de la lista principal.
+    /// Usa `SearchParser.parseItem`, que ya sabe leer videoId, título, artista y miniatura.
+    private static func topSongs(in sections: [[String: Any]]) -> [Track] {
+        guard let shelf = sections.first?["musicShelfRenderer"] as? [String: Any] else {
+            return []
+        }
+        let rows = shelf["contents"] as? [[String: Any]] ?? []
+        return rows.compactMap { row in
+            guard let renderer = row["musicResponsiveListItemRenderer"] as? [String: Any] else {
                 return nil
             }
             return SearchParser.parseItem(renderer)
         }
     }
 
-    /// Lee los carruseles de la misma lista de `contents` y conserva los
-    /// `musicTwoRowItemRenderer` que apuntan a un álbum o single (`MPREb_...`).
-    private static func parseAlbums(from json: [String: Any]) -> [CarouselItem] {
-        let sections = dig(json, [
-            "contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer",
-            "content", "sectionListRenderer", "contents"
-        ]) as? [[String: Any]] ?? []
+    // MARK: - Álbumes
 
-        var albums: [CarouselItem] = []
-        var seen = Set<String>()
+    /// Busca el carrusel de álbumes entre las secciones.
+    ///
+    /// Regla de elección:
+    /// - Preferir el carrusel titulado «Álbumes» (o «Albums»).
+    /// - Si no existe, usar el primer carrusel que tenga álbumes reconocibles.
+    /// Devuelve los álbumes y, si el carrusel lo trae, el endpoint de la discografía completa.
+    private static func albumCarousel(
+        in sections: [[String: Any]]
+    ) -> (items: [CarouselItem], more: MoreEndpoint?) {
+        var fallback: (items: [CarouselItem], more: MoreEndpoint?)?
+
         for section in sections {
-            guard let carousel = section["musicCarouselShelfRenderer"] as? [String: Any],
-                  let contents = carousel["contents"] as? [[String: Any]] else { continue }
-            for content in contents {
-                guard let renderer = content["musicTwoRowItemRenderer"] as? [String: Any],
-                      let item = parseAlbumItem(from: renderer),
-                      seen.insert(item.id).inserted else { continue }
-                albums.append(item)
+            guard let carousel = section["musicCarouselShelfRenderer"] as? [String: Any] else {
+                continue
+            }
+
+            // Solo se consideran los items que son álbumes (MPREb_...).
+            let rows = carousel["contents"] as? [[String: Any]] ?? []
+            var items: [CarouselItem] = []
+            for row in rows {
+                if let renderer = row["musicTwoRowItemRenderer"] as? [String: Any],
+                   let item = parseAlbumItem(renderer) {
+                    items.append(item)
+                }
+            }
+            guard !items.isEmpty else { continue }
+
+            let candidate = (items: items, more: moreEndpoint(in: carousel))
+            if isAlbumsTitle(carouselTitle(carousel)) {
+                return candidate
+            }
+            if fallback == nil {
+                fallback = candidate
             }
         }
-        return albums
+
+        if let fallback {
+            return fallback
+        }
+        return (items: [], more: nil)
     }
 
-    private static func parseAlbumItem(from renderer: [String: Any]) -> CarouselItem? {
+    /// Convierte un `musicTwoRowItemRenderer` en un álbum. Devuelve `nil` si no es álbum.
+    private static func parseAlbumItem(_ renderer: [String: Any]) -> CarouselItem? {
+        // El tipo se identifica por el browseId (MPREb_...) o por el pageType del endpoint.
         let browse = dig(renderer, ["navigationEndpoint", "browseEndpoint"]) as? [String: Any] ?? [:]
-        let browseId = (browse["browseId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let browseId = (browse["browseId"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !browseId.isEmpty else { return nil }
+
         let pageType = ((dig(browse, [
             "browseEndpointContextSupportedConfigs",
             "browseEndpointContextMusicConfig", "pageType"
-        ]) as? String)?.uppercased()) ?? ""
-        guard let browseId, !browseId.isEmpty,
-              browseId.hasPrefix("MPREb_") || pageType.contains("ALBUM") else {
-            return nil
-        }
-        guard let title = firstRunText(from: renderer, path: ["title", "runs"]) else {
-            return nil
-        }
+        ]) as? String) ?? "").uppercased()
+        guard browseId.hasPrefix("MPREb_") || pageType.contains("ALBUM") else { return nil }
+
+        // Sin título no se muestra el álbum.
+        guard let title = runText(renderer["title"]) else { return nil }
+
+        // Subtítulo: texto de todos los runs (por ejemplo, "2001 • Álbum").
         let subtitleRuns = dig(renderer, ["subtitle", "runs"]) as? [[String: Any]] ?? []
-        let subtitleText = subtitleRuns
+        let subtitle = subtitleRuns
             .compactMap { $0["text"] as? String }
             .joined()
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let thumbnails = dig(renderer, [
-            "thumbnailRenderer", "musicThumbnailRenderer", "thumbnail", "thumbnails"
-        ]) as? [[String: Any]] ?? []
-        let best = thumbnails.max { lhs, rhs in
-            intValue(lhs["width"]) * intValue(lhs["height"])
-                < intValue(rhs["width"]) * intValue(rhs["height"])
-        }
-        let thumbnailURL: URL?
-        if let urlString = best?["url"] as? String {
-            thumbnailURL = URL(string: urlString)
-        } else {
-            thumbnailURL = nil
-        }
+
         return CarouselItem(
             id: browseId,
             title: title,
-            subtitle: subtitleText.isEmpty ? nil : subtitleText,
-            thumbnailURL: thumbnailURL,
+            subtitle: subtitle.isEmpty ? nil : subtitle,
+            thumbnailURL: bestThumbnailURL(dig(renderer, [
+                "thumbnailRenderer", "musicThumbnailRenderer", "thumbnail", "thumbnails"
+            ])),
             type: .album,
             browseId: browseId
         )
     }
 
-    private static func firstRunText(from container: [String: Any], path: [Any]) -> String? {
-        let runs = dig(container, path) as? [[String: Any]] ?? []
-        guard let text = runs.first?["text"] as? String else { return nil }
+    /// Endpoint «Más» del carrusel (`moreContentButton`). Documentado en docs/innertube.md.
+    /// Devuelve `nil` si el carrusel no trae enlace a la página completa.
+    private static func moreEndpoint(in carousel: [String: Any]) -> MoreEndpoint? {
+        guard let browse = dig(carousel, [
+            "header", "musicCarouselShelfBasicHeaderRenderer", "moreContentButton",
+            "buttonRenderer", "navigationEndpoint", "browseEndpoint"
+        ]) as? [String: Any],
+              let browseId = browse["browseId"] as? String,
+              !browseId.isEmpty else { return nil }
+        return (browseId: browseId, params: browse["params"] as? String)
+    }
+
+    /// Título del carrusel (`header.musicCarouselShelfBasicHeaderRenderer.title`).
+    private static func carouselTitle(_ carousel: [String: Any]) -> String? {
+        runText(dig(carousel, [
+            "header", "musicCarouselShelfBasicHeaderRenderer", "title"
+        ]))
+    }
+
+    /// Reconoce el título de la sección de álbumes, sin importar mayúsculas ni acentos.
+    private static func isAlbumsTitle(_ title: String?) -> Bool {
+        guard let title else { return false }
+        let key = title.folding(
+            options: [.caseInsensitive, .diacriticInsensitive],
+            locale: Locale(identifier: "es")
+        )
+        return key == "albumes" || key == "albums"
+    }
+
+    // MARK: - Utilidades
+
+    /// Texto del primer run de un objeto con forma `{"runs": [{"text": ...}]}`.
+    private static func runText(_ object: Any?) -> String? {
+        guard let runs = (object as? [String: Any])?["runs"] as? [[String: Any]],
+              let text = runs.first?["text"] as? String else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// Miniatura de mayor área (ancho × alto).
+    private static func bestThumbnailURL(_ value: Any?) -> URL? {
+        let thumbnails = value as? [[String: Any]] ?? []
+        let best = thumbnails.max {
+            intValue($0["width"]) * intValue($0["height"])
+                < intValue($1["width"]) * intValue($1["height"])
+        }
+        return (best?["url"] as? String).flatMap(URL.init(string:))
     }
 }

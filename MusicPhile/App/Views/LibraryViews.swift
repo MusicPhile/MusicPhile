@@ -3,8 +3,8 @@ import MusicphileCore
 
 /// Biblioteca de canciones marcadas con «Me gusta».
 struct LibrarySongsView: View {
-    let store: LibraryStore
-    let playback: PlaybackService
+    @ObservedObject var store: LibraryStore
+    @ObservedObject var playback: PlaybackService
 
     var body: some View {
         let liked = store.likedSongs
@@ -41,7 +41,8 @@ struct LibrarySongsView: View {
 
 /// Biblioteca de álbumes guardados.
 struct LibraryAlbumsView: View {
-    let store: LibraryStore
+    @ObservedObject var store: LibraryStore
+    var onSearchAlbum: ((String) -> Void)? = nil
 
     var body: some View {
         let albums = store.savedAlbums
@@ -56,13 +57,27 @@ struct LibraryAlbumsView: View {
                         subtitle: album.artist,
                         thumbnailURL: album.thumbnailURL
                     )
-                    if let browseId = album.browseId {
+                    if let browseId = album.browseId, !browseId.isEmpty {
                         NavigationLink(value: AlbumRoute(browseId: browseId)) {
                             cell
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     } else {
-                        cell
+                        VStack(alignment: .leading, spacing: 6) {
+                            cell
+                            if let onSearchAlbum {
+                                Button("Open in search") {
+                                    let query = album.artist.isEmpty
+                                        ? album.title
+                                        : "\(album.title) \(album.artist)"
+                                    onSearchAlbum(query)
+                                }
+                                .buttonStyle(.link)
+                                .font(.caption)
+                            }
+                        }
+                        .contentShape(Rectangle())
                     }
                 }
                 .padding(.bottom, 12)
@@ -73,7 +88,7 @@ struct LibraryAlbumsView: View {
 
 /// Biblioteca de artistas seguidos en cuadrícula de avatares circulares.
 struct LibraryArtistsView: View {
-    let store: LibraryStore
+    @ObservedObject var store: LibraryStore
     private let columns = [GridItem(.adaptive(minimum: 120), alignment: .top)]
 
     var body: some View {

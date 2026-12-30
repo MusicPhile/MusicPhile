@@ -1,17 +1,16 @@
 import AppKit
-import Observation
+import Combine
 import SwiftUI
 import UserNotifications
 
 /// Estado observable de la app compartido por los flujos de permisos.
 @MainActor
-@Observable
-final class AppState {
+final class AppState: ObservableObject {
     static let shared = AppState()
 
     private static let hasSeenWelcomeKey = "hasSeenWelcome"
 
-    private(set) var notificationsAuthorized = false
+    @Published private(set) var notificationsAuthorized = false
 
     private init() {}
 
@@ -46,7 +45,7 @@ struct WelcomeView: View {
         case notifications
     }
 
-    let appState: AppState
+    @ObservedObject var appState: AppState
 
     @Environment(\.dismiss) private var dismiss
     @State private var step: Step = .welcome

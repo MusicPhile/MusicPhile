@@ -1,99 +1,133 @@
 import Foundation
 
-/// Parser para respuestas de `/browse` de inicio (perfil `WEB_REMIX`).
-/// Extrae las secciones de la pantalla principal: carruseles y shelves.
+/// Parser de la respuesta `/browse` de Inicio (perfil WEB_REMIX).
+///
+/// Ruta verificada en `Fixtures/home.json`:
+/// `contents.singleColumnBrowseResultsRenderer.tabs[0].tabRenderer.content
+///  .sectionListRenderer.contents[]`
+///
+/// Cambios respecto a la versión anterior:
+/// 1. `parseAll(from:)` devuelve **todas** las secciones. Antes solo se leía la primera,
+///    y si era «Mixes de canciones» se devolvía `nil` y el inicio quedaba vacío.
+/// 2. Los mixes se omiten por título. Se descarta la sección completa.
+/// 3. Una sección con título desconocido usa `.other`, no `.mixesDeCanciones`.
+/// 4. Un item sin título o sin identificador se omite. No se devuelve con id vacío.
+/// 5. `parse(from:)` se conserva para quien espere una sola sección.
 public enum HomeParser {
-    /// Intenta parsear un diccionario JSON de respuesta de inicio.
-    /// - Parameter json: El objeto JSON completo de la respuesta `/browse`.
-    /// - Returns: Una sección `HomeSection` con los datos extraídos, o `nil` si la estructura no es la esperada.
-    public static func parse(from json: [String: Any]) -> HomeSection? {
-        // Secciones: contents.singleColumnBrowseResultsRenderer.tabs[0].tabRenderer
-        //   .content.sectionListRenderer.contents
-        // La primera sección es un musicCarouselShelfRenderer; la tercera es
-        // musicTastebuilderShelfRenderer (onboarding, ignorada).
-        guard let contents = json["contents"] as? [String: Any],
-            let sections = dig(contents, [
-                "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content",
-                "sectionListRenderer", "contents"
-            ]) as? [[String: Any]],
-            let firstSection = sections.first,
-            let carousel = firstSection["musicCarouselShelfRenderer"] as? [String: Any] else { return nil }
 
-        // Título de la sección:
-        // header.musicCarouselShelfBasicHeaderRenderer.title.runs[0].text
-        let titleRuns = dig(carousel, [
-            "header", "musicCarouselShelfBasicHeaderRenderer", "title", "runs"
+    /// Títulos de sección que no se muestran (no reproducibles desde InnerTube,
+    /// ver docs/innertube.md).
+    private static let excludedTitles: Set<String> = ["Mixes de canciones"]
+
+    /// Todas las secciones de Inicio, en el mismo orden que la respuesta.
+    public static func parseAll(from json: [String: Any]) -> [HomeSection] {
+        let sections = dig(json, [
+            "contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer",
+            "content", "sectionListRenderer", "contents"
         ]) as? [[String: Any]] ?? []
-        guard let rawTitle = titleRuns.first?["text"] as? String else { return nil }
-        let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { return nil }
 
-        // Descarta la sección de mezclas de Inicio ("Mixes de canciones"):
-        // sus items no traen browseId ni videoId utilizable, así que no se
-        // pueden reproducir ni abrir como playlist desde InnerTube. Se omite
-        // la sección completa en lugar de mostrar celdas sin acción.
-        guard title != "Mixes de canciones" else { return nil }
+        var result: [HomeSection] = []
+        for section in sections {
+            // Solo los carruseles. El bloque de onboarding (`musicTastebuilderShelfRenderer`)
+            // no es contenido de Inicio y se ignora.
+            guard let carousel = section["musicCarouselShelfRenderer"] as? [String: Any],
+                  let title = carouselTitle(carousel),
+                  !excludedTitles.contains(title) else { continue }
 
-        // Items del carrusel. Si contents está vacío, la sección se devuelve con
-        // items vacíos (no nil). Los items sin título se omiten (skipped).
-        let itemsContent = carousel["contents"] as? [[String: Any]] ?? []
-        var items: [CarouselItem] = []
-        for renderer in itemsContent {
-            if let item = parseCarouselItem(from: renderer) {
-                items.append(item)
-            }
+            let rows = carousel["contents"] as? [[String: Any]] ?? []
+            let items = rows.compactMap { parseCarouselItem($0) }
+
+            // Títulos conocidos reciben su identificador; el resto va a `.other`.
+            let id = HomeSectionID.allCases.first { $0.title == title } ?? .other
+            result.append(HomeSection(id: id, title: title, items: items))
         }
-
-        // El ID de sección se deduce del título cuando coincide con uno conocido.
-        let sectionID = HomeSectionID.allCases.first { $0.title == title } ?? .mixesDeCanciones
-
-        return HomeSection(
-            id: sectionID,
-            title: title,
-            items: items
-        )
+        return result
     }
 
-    // MARK: - Items del carrusel
+    /// Compatibilidad: la primera sección que tenga contenido.
+    public static func parse(from json: [String: Any]) -> HomeSection? {
+        parseAll(from: json).first { !$0.items.isEmpty }
+    }
 
-    /// Construye un `CarouselItem` desde el renderer de un item del carrusel.
-    /// Soporta `musicTwoRowItemRenderer` (p. ej. "Temas relajantes") y
-    /// `musicResponsiveListItemRenderer` (p. ej. "Mixes de canciones").
-    /// Devuelve `nil` si el item no tiene título: se cuenta como omitido (skipped)
-    /// y no se devuelve un item vacío.
-    private static func parseCarouselItem(from renderer: [String: Any]) -> CarouselItem? {
-        if let twoRow = renderer["musicTwoRowItemRenderer"] as? [String: Any] {
-            guard let itemTitle = extractTwoRowTitle(from: twoRow) else { return nil }
-            let browseId = extractTwoRowBrowseId(from: twoRow)
-            let videoId = extractTwoRowVideoId(from: twoRow)
-            return CarouselItem(
-                id: videoId ?? browseId ?? "",
-                title: itemTitle,
-                subtitle: extractTwoRowSubtitle(from: twoRow),
-                thumbnailURL: extractTwoRowThumbnail(from: twoRow),
-                type: itemType(forBrowseId: browseId, videoId: videoId),
-                browseId: browseId
+    // MARK: - Sección
+
+    /// Título de un carrusel: `header.musicCarouselShelfBasicHeaderRenderer.title`.
+    private static func carouselTitle(_ carousel: [String: Any]) -> String? {
+        runText(dig(carousel, [
+            "header", "musicCarouselShelfBasicHeaderRenderer", "title"
+        ]))
+    }
+
+    // MARK: - Items
+
+    /// Convierte un item de carrusel. Acepta dos formas:
+    /// - `musicTwoRowItemRenderer`: tarjetas (álbumes, playlists, canciones destacadas).
+    /// - `musicResponsiveListItemRenderer`: filas con columnas.
+    private static func parseCarouselItem(_ wrapper: [String: Any]) -> CarouselItem? {
+        if let twoRow = wrapper["musicTwoRowItemRenderer"] as? [String: Any] {
+            return makeItem(
+                title: runText(twoRow["title"]),
+                subtitle: runText(twoRow["subtitle"]),
+                thumbnailURL: bestThumbnailURL(dig(twoRow, [
+                    "thumbnailRenderer", "musicThumbnailRenderer", "thumbnail", "thumbnails"
+                ])),
+                browseId: dig(twoRow, ["navigationEndpoint", "browseEndpoint", "browseId"]) as? String,
+                videoId: dig(twoRow, ["navigationEndpoint", "watchEndpoint", "videoId"]) as? String
             )
         }
-        if let listItem = renderer["musicResponsiveListItemRenderer"] as? [String: Any] {
-            guard let itemTitle = extractListItemTitle(from: listItem) else { return nil }
-            let browseId = extractListItemBrowseId(from: listItem)
-            let videoId = extractListItemVideoId(from: listItem)
-            return CarouselItem(
-                id: videoId ?? browseId ?? "",
-                title: itemTitle,
-                subtitle: extractListItemSubtitle(from: listItem),
-                thumbnailURL: extractListItemThumbnail(from: listItem),
-                type: itemType(forBrowseId: browseId, videoId: videoId),
-                browseId: browseId
+
+        if let row = wrapper["musicResponsiveListItemRenderer"] as? [String: Any] {
+            return makeItem(
+                title: runText(dig(row, [
+                    "flexColumns", 0, "musicResponsiveListItemFlexColumnRenderer", "text"
+                ])),
+                subtitle: runText(dig(row, [
+                    "flexColumns", 1, "musicResponsiveListItemFlexColumnRenderer", "text"
+                ])),
+                thumbnailURL: bestThumbnailURL(dig(row, [
+                    "thumbnail", "musicThumbnailRenderer", "thumbnail", "thumbnails"
+                ])),
+                // Este playlistId es el del overlay de reproducción (sin prefijo VL).
+                browseId: dig(row, [
+                    "overlay", "musicItemThumbnailOverlayRenderer", "content",
+                    "musicPlayButtonRenderer", "playNavigationEndpoint",
+                    "watchEndpoint", "playlistId"
+                ]) as? String,
+                videoId: dig(row, ["playlistItemData", "videoId"]) as? String
             )
         }
+
         return nil
     }
 
-    /// Deduce el tipo del item a partir de su browseId o videoId.
-    private static func itemType(forBrowseId browseId: String?, videoId: String?) -> ItemType {
-        if let browseId = browseId {
+    /// Arma el `CarouselItem`. Devuelve `nil` si falta el título o el identificador.
+    private static func makeItem(
+        title: String?,
+        subtitle: String?,
+        thumbnailURL: URL?,
+        browseId: String?,
+        videoId: String?
+    ) -> CarouselItem? {
+        guard let title, !title.isEmpty else { return nil }
+
+        // Prioridad del identificador: videoId, después browseId.
+        let id = (videoId ?? browseId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else { return nil }
+
+        return CarouselItem(
+            id: id,
+            title: title,
+            subtitle: subtitle,
+            thumbnailURL: thumbnailURL,
+            type: itemType(browseId: browseId, videoId: videoId),
+            browseId: browseId
+        )
+    }
+
+    /// Tipo del item según su identificador.
+    /// - `MPREb_` → álbum. `VL`, `RD`, `OLAK` → playlist. Solo videoId → canción.
+    private static func itemType(browseId: String?, videoId: String?) -> ItemType {
+        if let browseId {
             if browseId.hasPrefix("MPREb_") { return .album }
             if browseId.hasPrefix("VL") || browseId.hasPrefix("RD") || browseId.hasPrefix("OLAK") {
                 return .playlist
@@ -102,119 +136,23 @@ public enum HomeParser {
         return videoId != nil ? .track : .playlist
     }
 
-    // Extractores para musicTwoRowItemRenderer
-    /// Devuelve `nil` si el item no tiene título (se cuenta como omitido).
-    private static func extractTwoRowTitle(from twoRow: [String: Any]) -> String? {
-        let title = dig(twoRow, ["title", "runs"]) as? [[String: Any]] ?? []
-        guard let text = title.first?["text"] as? String else { return nil }
+    // MARK: - Utilidades
+
+    /// Texto del primer run de un objeto `{"runs": [...]}`. `nil` si no existe o está vacío.
+    private static func runText(_ object: Any?) -> String? {
+        guard let runs = (object as? [String: Any])?["runs"] as? [[String: Any]],
+              let text = runs.first?["text"] as? String else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    private static func extractTwoRowSubtitle(from twoRow: [String: Any]) -> String? {
-        let subtitle = dig(twoRow, ["subtitle", "runs"]) as? [[String: Any]] ?? []
-        guard let text = subtitle.first?["text"] as? String, !text.isEmpty else { return nil }
-        return text.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private static func extractTwoRowThumbnail(from twoRow: [String: Any]) -> URL? {
-        let thumb = dig(twoRow, [
-            "thumbnailRenderer", "musicThumbnailRenderer", "thumbnail", "thumbnails"
-        ]) as? [[String: Any]] ?? []
-        guard !thumb.isEmpty else { return nil }
-        let best = thumb.max { lhs, rhs in
-            let lhsArea = intValue(lhs["width"]) * intValue(lhs["height"])
-            let rhsArea = intValue(rhs["width"]) * intValue(rhs["height"])
-            return lhsArea < rhsArea
+    /// Miniatura de mayor área.
+    private static func bestThumbnailURL(_ value: Any?) -> URL? {
+        let thumbnails = value as? [[String: Any]] ?? []
+        let best = thumbnails.max {
+            intValue($0["width"]) * intValue($0["height"])
+                < intValue($1["width"]) * intValue($1["height"])
         }
-        guard let urlString = best?["url"] as? String else { return nil }
-        return URL(string: urlString)
-    }
-
-    private static func extractTwoRowBrowseId(from twoRow: [String: Any]) -> String? {
-        dig(twoRow, ["navigationEndpoint", "browseEndpoint", "browseId"]) as? String
-    }
-
-    private static func extractTwoRowVideoId(from twoRow: [String: Any]) -> String? {
-        // Priorizar watchEndpoint.videoId
-        dig(twoRow, ["navigationEndpoint", "watchEndpoint", "videoId"]) as? String
-    }
-
-    // Extractores para musicResponsiveListItemRenderer
-    /// Devuelve `nil` si el item no tiene título (se cuenta como omitido).
-    private static func extractListItemTitle(from listItem: [String: Any]) -> String? {
-        // flexColumns[0].musicResponsiveListItemFlexColumnRenderer.text.runs[0].text
-        let runs = dig(listItem, [
-            "flexColumns", 0, "musicResponsiveListItemFlexColumnRenderer", "text", "runs"
-        ]) as? [[String: Any]] ?? []
-
-        guard let text = runs.first?["text"] as? String else { return nil }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private static func extractListItemSubtitle(from listItem: [String: Any]) -> String? {
-        // flexColumns[1] suele venir vacío o con artista; flexColumns[2] con álbum/metadato
-        // Usamos flexColumns[1] para artista
-        let runs = dig(listItem, [
-            "flexColumns", 1, "musicResponsiveListItemFlexColumnRenderer", "text", "runs"
-        ]) as? [[String: Any]] ?? []
-
-        if let firstRun = runs.first,
-            let text = (firstRun["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-            !text.isEmpty {
-            return text
-        }
-        return nil
-    }
-
-    private static func extractListItemThumbnail(from listItem: [String: Any]) -> URL? {
-        let thumbnails = dig(listItem, [
-            "thumbnail", "musicThumbnailRenderer", "thumbnail", "thumbnails"
-        ]) as? [[String: Any]] ?? []
-        guard !thumbnails.isEmpty else { return nil }
-        let best = thumbnails.max { lhs, rhs in
-            let lhsArea = intValue(lhs["width"]) * intValue(lhs["height"])
-            let rhsArea = intValue(rhs["width"]) * intValue(rhs["height"])
-            return lhsArea < rhsArea
-        }
-        guard let urlString = best?["url"] as? String else { return nil }
-        return URL(string: urlString)
-    }
-
-    private static func extractListItemBrowseId(from listItem: [String: Any]) -> String? {
-        // overlay.musicItemThumbnailOverlayRenderer.content.musicPlayButtonRenderer.playNavigationEndpoint.watchEndpoint.playlistId
-        dig(listItem, [
-            "overlay", "musicItemThumbnailOverlayRenderer", "content",
-            "musicPlayButtonRenderer", "playNavigationEndpoint", "watchEndpoint", "playlistId"
-        ]) as? String
-    }
-
-    private static func extractListItemVideoId(from listItem: [String: Any]) -> String? {
-        // playlistItemData.videoId
-        dig(listItem, ["playlistItemData", "videoId"]) as? String
-    }
-
-    // Utilidades compartidas
-    private static func intValue(_ value: Any?) -> Int {
-        if let int = value as? Int { return int }
-        if let number = value as? NSNumber { return number.intValue }
-        if let double = value as? Double { return Int(double) }
-        if let string = value as? String, let int = Int(string) { return int }
-        return 0
-    }
-
-    private static func dig(_ value: Any?, _ path: [Any]) -> Any? {
-        var current = value
-        for key in path {
-            if let k = key as? String, let dict = current as? [String: Any] {
-                current = dict[k]
-            } else if let i = key as? Int, let array = current as? [Any], array.indices.contains(i) {
-                current = array[i]
-            } else {
-                return nil
-            }
-        }
-        return current
+        return (best?["url"] as? String).flatMap(URL.init(string:))
     }
 }

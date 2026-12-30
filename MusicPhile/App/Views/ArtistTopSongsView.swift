@@ -6,8 +6,8 @@ import MusicphileCore
 /// contexto de cola del artista.
 struct ArtistTopSongsView: View {
     let client: InnerTubeClient
-    let playback: PlaybackService
-    let libraryStore: LibraryStore
+    @ObservedObject var playback: PlaybackService
+    @ObservedObject var libraryStore: LibraryStore
     let artistName: String
     let songs: [Track]
 

@@ -5,11 +5,11 @@ import MusicphileCore
 /// la barra lateral sin modificar la lógica de reproducción ni de datos.
 struct ContentArea: View {
     let client: InnerTubeClient
-    let playback: PlaybackService
-    let library: LibraryModel
-    let history: PlayHistory
-    let libraryStore: LibraryStore
-    let playlistStore: UserPlaylistStore
+    @ObservedObject var playback: PlaybackService
+    @ObservedObject var library: LibraryModel
+    @ObservedObject var history: PlayHistory
+    @ObservedObject var libraryStore: LibraryStore
+    @ObservedObject var playlistStore: UserPlaylistStore
     let selection: SidebarSection
     let searchState: SearchScreenState
     let lastQuery: String

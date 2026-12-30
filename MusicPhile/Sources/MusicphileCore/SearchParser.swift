@@ -1,12 +1,21 @@
 import Foundation
 
+/// Parser de la respuesta `/search` (perfil WEB_REMIX).
+/// Clasifica cada fila en canción, álbum, playlist o artista, y extrae los datos
+/// comunes (título, artista, miniatura) de forma compartida con los demás parsers.
 enum SearchParser {
+
+    /// Etiquetas de metadato que no son nombres de artista.
     static let metadataLabels: Set<String> = [
         "cancion", "song", "video", "album", "artista", "artist",
         "lista de reproduccion", "playlist", "single", "sencillo",
         "episodio", "episode", "podcast", "perfil", "profile"
     ]
 
+    // MARK: - Búsqueda recursiva
+
+    /// Recorre todo el árbol JSON y devuelve los valores de una clave dada.
+    /// Se usa para encontrar las filas sin depender de una ruta fija.
     static func findAll(key: String, in value: Any) -> [Any] {
         var results: [Any] = []
 
@@ -29,8 +38,11 @@ enum SearchParser {
         return results
     }
 
+    // MARK: - Canciones sin clasificar (usado por búsquedas antiguas)
+
+    /// Extrae todas las canciones de la respuesta y cuenta las filas que no tienen videoId.
     static func tracks(from json: [String: Any]) -> (tracks: [Track], skipped: Int) {
-        let renderers = Self.findAll(key: "musicResponsiveListItemRenderer", in: json)
+        let renderers = findAll(key: "musicResponsiveListItemRenderer", in: json)
             .compactMap { $0 as? [String: Any] }
 
         var tracks: [Track] = []
@@ -47,9 +59,9 @@ enum SearchParser {
 
     // MARK: - Resultados clasificados por tipo
 
-    /// Valida la forma de una respuesta de búsqueda y clasifica sus filas por
-    /// tipo (canción/álbum/playlist). Con `allowEmpty`, una lista vacía es
-    /// válida (filtros activos); si no, lanza `noResults` como `searchResult`.
+    /// Valida la forma de la respuesta y clasifica sus filas.
+    /// - Parameter allowEmpty: con un filtro activo, una lista vacía es válida;
+    ///   sin filtro, una lista vacía lanza `noResults`.
     static func itemsResult(
         from json: [String: Any],
         query: String,
@@ -62,6 +74,7 @@ enum SearchParser {
             )
         }
 
+        // `contents` debe tener la forma de búsqueda conocida. Si no, la estructura cambió.
         let recognizedContents = contents.isEmpty
             || contents["tabbedSearchResultsRenderer"] is [String: Any]
             || contents["sectionListRenderer"] is [String: Any]
@@ -83,19 +96,10 @@ enum SearchParser {
     }
 
     /// Clasifica cada `musicResponsiveListItemRenderer` de la respuesta.
-    ///
-    /// Reglas verificadas contra `Fixtures/search.json` y búsquedas reales
-    /// (26/12/2026, ver docs/innertube.md):
-    /// - Álbum/playlists/artista llevan `navigationEndpoint.browseEndpoint`
-    ///   a nivel de fila; los álbumes traen browseId «MPREb_...» y las
-    ///   playlists «VL...».
-    /// - Las canciones no tienen navegación a nivel de fila; su videoId está
-    ///   en `playlistItemData` o en el overlay de reproducción.
-    /// - Las filas de artista se clasifican con `kind == .artist`; las filas
-    ///   de canal de usuario y pódcast (sin categoría en la interfaz) se
-    ///   cuentan en `skipped`.
+    /// Quita duplicados por tipo e identificador (la misma canción puede venir en
+    /// la tarjeta superior y en la lista).
     static func items(from json: [String: Any]) -> (items: [SearchItem], skipped: Int) {
-        let renderers = Self.findAll(key: "musicResponsiveListItemRenderer", in: json)
+        let renderers = findAll(key: "musicResponsiveListItemRenderer", in: json)
             .compactMap { $0 as? [String: Any] }
 
         var items: [SearchItem] = []
@@ -106,49 +110,59 @@ enum SearchParser {
                 skipped += 1
                 continue
             }
-            // La misma canción puede venir en la tarjeta superior y en la
-            // lista; se conserva la primera aparición.
             let dedupeKey = "\(item.kind.rawValue):\(item.id)"
-            guard seenIDs.insert(dedupeKey).inserted else {
-                continue
-            }
+            guard seenIDs.insert(dedupeKey).inserted else { continue }
             items.append(item)
         }
         return (items, skipped)
     }
 
+    /// Clasifica una fila de búsqueda.
+    ///
+    /// Orden de reglas:
+    /// 1. Filas con `navigationEndpoint.browseEndpoint`: álbum, playlist o artista.
+    /// 2. Filas sin navegación pero con videoId: canción.
+    /// 3. Lo demás: `nil`, se cuenta como omitido.
     private static func parseTypedItem(_ renderer: [String: Any]) -> SearchItem? {
-        // 1. Navegación a nivel de fila: álbumes, playlists y artistas.
+        // 1. Navegación a nivel de fila.
         if let browse = dig(renderer, ["navigationEndpoint", "browseEndpoint"]) as? [String: Any] {
-            let rawBrowseId = browse["browseId"] as? String
-            let browseId = (rawBrowseId?.isEmpty == false) ? rawBrowseId : nil
+            // Un browseId vacío se trata como ausente.
+            let browseId = (browse["browseId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             let pageType = ((dig(browse, [
                 "browseEndpointContextSupportedConfigs",
                 "browseEndpointContextMusicConfig", "pageType"
-            ]) as? String)?.uppercased()) ?? ""
+            ]) as? String) ?? "").uppercased()
 
+            // Álbum: browseId MPREb_... o pageType de álbum.
+            // Sin browseId, el id de respaldo usa el título; la interfaz lo muestra sin navegación.
             if browseId?.hasPrefix("MPREb_") == true || pageType.contains("ALBUM") {
-                // Sin browseId (respuestas sanitizadas) el item se muestra
-                // como texto; el id de lista usa el título como respaldo.
                 let id = browseId ?? "album-\(extractTitle(from: renderer))"
                 return typedItem(id: id, kind: .album, browseId: browseId, renderer: renderer)
             }
+
+            // Playlist: browseId VL... o pageType de playlist.
+            // Si el browseId no está, se usa el playlistId del overlay de reproducción.
             if browseId?.hasPrefix("VL") == true || pageType.contains("PLAYLIST") {
-                // En el fixture sanitizado el browseEndpoint no trae browseId;
-                // el playlistId sigue disponible en el overlay (ruta verificada).
                 let playlistId = browseId ?? extractPlaylistId(from: renderer)
                 let id = playlistId ?? "playlist-\(extractTitle(from: renderer))"
                 return typedItem(id: id, kind: .playlist, browseId: playlistId, renderer: renderer)
             }
-            if pageType.contains("ARTIST") {
-                guard let browseId else { return nil }
+
+            // Artista. Dos casos:
+            // - pageType de artista: caso normal.
+            // - Sin pageType y con browseId UC...: algunas respuestas no traen pageType.
+            //   Antes esos artistas se descartaban, y por eso la lista se quedaba en 3.
+            let looksLikeArtist = pageType.contains("ARTIST")
+                || (pageType.isEmpty && browseId?.hasPrefix("UC") == true)
+            if looksLikeArtist, let browseId {
                 return typedItem(id: browseId, kind: .artist, browseId: browseId, renderer: renderer)
             }
-            // Canales de usuario, pódcasts y otros tipos sin categoría.
+
+            // Canales de usuario, pódcasts y otros tipos sin categoría en la interfaz.
             return nil
         }
 
-        // 2. Canción: videoId en playlistItemData o en el overlay.
+        // 2. Canción: se identifica por videoId, sin navegación a nivel de fila.
         if let videoId = extractVideoId(from: renderer), !videoId.isEmpty {
             return SearchItem(
                 id: videoId,
@@ -158,12 +172,13 @@ enum SearchParser {
                 thumbnailURL: extractThumbnailURL(from: renderer)
             )
         }
+
+        // 3. Sin categoría reconocible.
         return nil
     }
 
-    /// `playlistId` del overlay de reproducción. Verificado en
-    /// `Fixtures/search.json` para las 6 filas de playlist (la sanitización
-    /// eliminó el `browseId` de `navigationEndpoint.browseEndpoint`).
+    /// playlistId del overlay de reproducción. Verificado en `Fixtures/search.json`
+    /// para las filas de playlist, cuando la sanitización eliminó el browseId.
     private static func extractPlaylistId(from renderer: [String: Any]) -> String? {
         let raw = dig(renderer, [
             "overlay", "musicItemThumbnailOverlayRenderer", "content",
@@ -175,6 +190,7 @@ enum SearchParser {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    /// Construye un `SearchItem` de álbum, playlist o artista con los datos comunes.
     private static func typedItem(
         id: String,
         kind: SearchItemKind,
@@ -191,9 +207,9 @@ enum SearchParser {
         )
     }
 
-    /// Valida la estructura de una respuesta de búsqueda antes de decidir si
-    /// está vacía. Un JSON válido sin pistas produce `noResults`; una respuesta
-    /// con forma inesperada produce `unexpectedResponse`.
+    // MARK: - Validación y radio
+
+    /// Valida la estructura antes de decidir si una búsqueda está vacía.
     static func searchResult(
         from json: [String: Any],
         query: String
@@ -225,10 +241,10 @@ enum SearchParser {
         return result
     }
 
+    /// Pistas de la radio (`/next`), leídas de `playlistPanelVideoRenderer`.
     static func radioTracks(from json: [String: Any]) -> [Track] {
-        let renderers = Self.findAll(key: "playlistPanelVideoRenderer", in: json)
+        let renderers = findAll(key: "playlistPanelVideoRenderer", in: json)
             .compactMap { $0 as? [String: Any] }
-
         return renderers.compactMap(parseRadioItem)
     }
 
@@ -250,49 +266,48 @@ enum SearchParser {
             ?? ""
 
         let thumbnails = dig(renderer, ["thumbnail", "thumbnails"]) as? [[String: Any]] ?? []
-        let thumbnailURL = bestThumbnailURL(from: thumbnails)
 
         return Track(
             id: videoId,
             title: title.isEmpty ? "Sin título" : title,
             artist: artist,
-            thumbnailURL: thumbnailURL
+            thumbnailURL: bestThumbnailURL(from: thumbnails)
         )
     }
 
+    // MARK: - Extracción común (canciones)
+
+    /// Convierte una fila de canción en `Track`. Devuelve `nil` si no hay videoId.
     static func parseItem(_ renderer: [String: Any]) -> Track? {
         guard let videoId = extractVideoId(from: renderer), !videoId.isEmpty else {
             return nil
         }
-
-        let title = extractTitle(from: renderer)
-        let artist = extractArtist(from: renderer)
-        let thumbnailURL = extractThumbnailURL(from: renderer)
-
-        return Track(id: videoId, title: title, artist: artist, thumbnailURL: thumbnailURL)
+        return Track(
+            id: videoId,
+            title: extractTitle(from: renderer),
+            artist: extractArtist(from: renderer),
+            thumbnailURL: extractThumbnailURL(from: renderer)
+        )
     }
 
+    /// videoId de una fila, probando en orden: playlistItemData, overlay y cualquier watchEndpoint.
     static func extractVideoId(from renderer: [String: Any]) -> String? {
         if let id = dig(renderer, ["playlistItemData", "videoId"]) as? String, !id.isEmpty {
             return id
         }
-
-        if let overlay = renderer["overlay"],
-           let id = firstWatchVideoId(in: overlay) {
+        if let overlay = renderer["overlay"], let id = firstWatchVideoId(in: overlay) {
             return id
         }
-
-        if let thumbnailRenderer = dig(renderer, [
-            "overlay", "musicItemThumbnailOverlayRenderer"
-        ]), let id = firstWatchVideoId(in: thumbnailRenderer) {
+        if let thumbnailRenderer = dig(renderer, ["overlay", "musicItemThumbnailOverlayRenderer"]),
+           let id = firstWatchVideoId(in: thumbnailRenderer) {
             return id
         }
-
         return firstWatchVideoId(in: renderer)
     }
 
+    /// Primer videoId de un watchEndpoint dentro del valor dado.
     private static func firstWatchVideoId(in value: Any) -> String? {
-        for case let watchEndpoint as [String: Any] in Self.findAll(key: "watchEndpoint", in: value) {
+        for case let watchEndpoint as [String: Any] in findAll(key: "watchEndpoint", in: value) {
             if let id = watchEndpoint["videoId"] as? String, !id.isEmpty {
                 return id
             }
@@ -300,6 +315,7 @@ enum SearchParser {
         return nil
     }
 
+    /// Título: primer texto no vacío de la primera columna. Si no hay, «Sin título».
     static func extractTitle(from renderer: [String: Any]) -> String {
         let runs = dig(renderer, [
             "flexColumns", 0, "musicResponsiveListItemFlexColumnRenderer", "text", "runs"
@@ -314,6 +330,8 @@ enum SearchParser {
         return "Sin título"
     }
 
+    /// Artista: primero de la segunda columna; si no está, de la etiqueta de accesibilidad
+    /// del botón de reproducción («Reproducir <título> - <artista>»).
     static func extractArtist(from renderer: [String: Any]) -> String {
         let runs = dig(renderer, [
             "flexColumns", 1, "musicResponsiveListItemFlexColumnRenderer", "text", "runs"
@@ -323,9 +341,6 @@ enum SearchParser {
             return artist
         }
 
-        // Los resultados destacados de la tarjeta superior no repiten el artista en
-        // flexColumns[1], pero sí en la etiqueta de accesibilidad del botón de play:
-        // "Reproducir <título> - <artista>".
         if let label = dig(renderer, [
             "overlay", "musicItemThumbnailOverlayRenderer", "content",
             "musicPlayButtonRenderer", "accessibilityPlayData", "accessibilityData", "label"
@@ -338,6 +353,8 @@ enum SearchParser {
         return ""
     }
 
+    /// Elige el nombre de artista entre los runs de una columna.
+    /// Prefiere el run enlazado a una página de artista; si no hay, el primero válido.
     private static func artist(fromRuns runs: [[String: Any]]) -> String? {
         var fallback: String?
         for run in runs {
@@ -356,16 +373,19 @@ enum SearchParser {
                 fallback = text
             }
         }
-
         return fallback
     }
 
+    // MARK: - Filtros de texto
+
+    /// Separadores como «•» o espacios.
     private static func isSeparator(_ text: String) -> Bool {
-        let stripped = text.replacingOccurrences(of: "•", with: "")
+        text.replacingOccurrences(of: "•", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return stripped.isEmpty
+            .isEmpty
     }
 
+    /// Texto normalizado para comparar: sin mayúsculas ni acentos.
     private static func normalized(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "es"))
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -375,10 +395,12 @@ enum SearchParser {
         metadataLabels.contains(normalized(text))
     }
 
+    /// Duraciones tipo «3:45» o «1:02:03».
     private static func looksLikeDuration(_ text: String) -> Bool {
         text.range(of: #"^\d{1,2}:\d{2}(:\d{2})?$"#, options: .regularExpression) != nil
     }
 
+    /// Años y textos de estadísticas («1.2M reproducciones», «2 millones de vistas»).
     private static func looksLikeStats(_ text: String) -> Bool {
         let lower = normalized(text)
         if lower.range(of: #"^(19|20)\d{2}$"#, options: .regularExpression) != nil {
@@ -391,6 +413,9 @@ enum SearchParser {
         return markers.contains { lower.contains($0) }
     }
 
+    // MARK: - Enlaces de un run
+
+    /// `pageType` del endpoint de un run, si existe.
     private static func endpointPageType(_ run: [String: Any]) -> String? {
         dig(run, [
             "navigationEndpoint", "browseEndpoint",
@@ -399,6 +424,7 @@ enum SearchParser {
         ]) as? String
     }
 
+    /// browseId de un run, si existe.
     private static func browseId(_ run: [String: Any]) -> String? {
         dig(run, ["navigationEndpoint", "browseEndpoint", "browseId"]) as? String
     }
@@ -420,6 +446,9 @@ enum SearchParser {
         return false
     }
 
+    // MARK: - Miniatura
+
+    /// Miniatura de mayor área (ancho × alto) de una fila.
     static func extractThumbnailURL(from renderer: [String: Any]) -> URL? {
         let thumbnails = dig(renderer, [
             "thumbnail", "musicThumbnailRenderer", "thumbnail", "thumbnails"

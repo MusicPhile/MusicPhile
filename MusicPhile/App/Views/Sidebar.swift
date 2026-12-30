@@ -80,23 +80,38 @@ struct Sidebar: View {
     }
 
     private var userFooter: some View {
-        // TODO: sustituir por datos de cuenta al implementar login
-        return HStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .fill(Color.secondary.opacity(0.25))
-                Image(systemName: "person.fill")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+        // TODO: sustituir por el flujo de inicio de sesión con Google
+        Button {
+            openSettings()
+        } label: {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(Color.secondary.opacity(0.25))
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(width: 28, height: 28)
+
+                Text("Iniciar Sesión")
+                    .font(.body)
+
+                Spacer(minLength: 0)
             }
-            .frame(width: 28, height: 28)
-
-            Text("Usuario")
-                .font(.body)
-
-            Spacer(minLength: 0)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+        .help("Abrir Ajustes")
+    }
+
+    private func openSettings() {
+        if #available(macOS 13.0, *) {
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        } else {
+            NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
+        }
     }
 }

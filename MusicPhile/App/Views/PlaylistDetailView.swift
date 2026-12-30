@@ -4,8 +4,8 @@ import MusicphileCore
 /// Detalle plano de una playlist cargada con `/browse` + `PlaylistParser`.
 struct PlaylistDetailView: View {
     let client: InnerTubeClient
-    let playback: PlaybackService
-    let libraryStore: LibraryStore
+    @ObservedObject var playback: PlaybackService
+    @ObservedObject var libraryStore: LibraryStore
     let browseId: String
 
     @State private var loadState: LoadState = .loading

@@ -3,7 +3,7 @@ import MusicphileCore
 
 /// Barra superior de reproducción, pensada para colocarse dentro de `.toolbar`.
 struct PlayerBar: View {
-    let playback: PlaybackService
+    @ObservedObject var playback: PlaybackService
     @Binding var query: String
     let onSubmit: () -> Void
 

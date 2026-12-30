@@ -3,9 +3,9 @@ import MusicphileCore
 
 /// Vista de «Recientes»: historial de canciones que empezaron a sonar.
 struct RecentView: View {
-    let history: PlayHistory
-    let playback: PlaybackService
-    let libraryStore: LibraryStore
+    @ObservedObject var history: PlayHistory
+    @ObservedObject var playback: PlaybackService
+    @ObservedObject var libraryStore: LibraryStore
 
     var body: some View {
         let entries = history.entries

@@ -40,7 +40,7 @@ final class AlbumFlowTests: XCTestCase {
         XCTAssertNotNil(json["contents"])
 
         // Y el parser encuentra pistas reales con IDs no vacíos.
-        let album = try XCTUnwrap(AlbumParser.parse(from: json))
+        let album = try XCTUnwrap(AlbumParser.parse(from: json, browseId: "MPREb_7ltM34kr0mH"))
         let tracks = try XCTUnwrap(album.tracks)
         XCTAssertFalse(tracks.isEmpty, "El fixture album.json debe traer pistas")
         for track in tracks {

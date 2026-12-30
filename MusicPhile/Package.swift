@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "MusicPhile",
     platforms: [
-        .macOS(.v12)
+        .macOS(.v15)
     ],
     products: [
         .library(

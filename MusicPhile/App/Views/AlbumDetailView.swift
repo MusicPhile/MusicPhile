@@ -8,8 +8,8 @@ import MusicphileCore
 /// con `.task(id:)` si la vista desaparece antes de terminar.
 struct AlbumDetailView: View {
     let client: InnerTubeClient
-    let playback: PlaybackService
-    let libraryStore: LibraryStore
+    @ObservedObject var playback: PlaybackService
+    @ObservedObject var libraryStore: LibraryStore
     let albumBrowseId: String
     let onLoad: ((Album) -> Void)?
 
@@ -38,6 +38,14 @@ struct AlbumDetailView: View {
         /// El álbum se cargó pero no tiene pistas.
         case noTracks
         case failed(MusicphileError)
+    }
+
+    /// Fase simplificada solo para animar los cambios de estado.
+    /// Se declara aquí para que la vista no dependa de otro archivo.
+    private enum LoadPhase: Equatable {
+        case loading
+        case loaded
+        case message
     }
 
     var body: some View {
@@ -169,7 +177,10 @@ struct AlbumDetailView: View {
             let json = try await client.browseAlbum(browseId: albumBrowseId)
             guard !Task.isCancelled else { return }
 
-            guard let album = AlbumParser.parse(from: json) else {
+            // El parser necesita el identificador del álbum que se pidió, porque
+            // la respuesta no lo trae. Así `Album.id` nunca queda vacío y el
+            // álbum puede guardarse y abrirse después desde la biblioteca.
+            guard let album = AlbumParser.parse(from: json, browseId: albumBrowseId) else {
                 loadState = .structureMismatch
                 return
             }

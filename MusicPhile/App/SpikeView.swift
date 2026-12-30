@@ -13,14 +13,14 @@ enum SearchScreenState {
 /// Raíz de la ventana: barra lateral, área central y barra superior en `.toolbar`.
 struct SpikeView: View {
     let client: InnerTubeClient
-    let playback: PlaybackService
-    let history: PlayHistory
-    let libraryStore: LibraryStore
-    let playlistStore: UserPlaylistStore
+    @ObservedObject var playback: PlaybackService
+    @ObservedObject var history: PlayHistory
+    @ObservedObject var libraryStore: LibraryStore
+    @ObservedObject var playlistStore: UserPlaylistStore
 
     @State private var selection: SidebarSection? = .home
     @State private var path = NavigationPath()
-    @State private var library = LibraryModel()
+    @StateObject private var library = LibraryModel()
     @State private var query = ""
     @State private var searchState: SearchScreenState = .idle
     @State private var searchTask: Task<Void, Never>?
@@ -36,19 +36,22 @@ struct SpikeView: View {
             NavigationSplitView(columnVisibility: .constant(.all)) {
                 Sidebar(selection: $selection)
             } detail: {
-                ZStack(alignment: .bottom) {
+                HStack(spacing: 0) {
                     detailContent
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+                    if isQueuePresented {
+                        Divider()
+                        QueueView(playback: playback)
+                            .frame(width: 300)
+                            .frame(maxHeight: .infinity)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
+                }
+                .animation(.easeOut(duration: 0.25), value: isQueuePresented)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
                     BottomPlayerBar(playback: playback, isQueuePresented: $isQueuePresented)
                 }
-                .inspector(isPresented: $isQueuePresented) {
-                        Group {
-                            QueueView(playback: playback)
-                                .frame(minWidth: 300, minHeight: 420)
-                        }
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                        .animation(.easeOut(duration: 0.25), value: isQueuePresented)
-                    }
             }
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -59,8 +62,10 @@ struct SpikeView: View {
             .toolbarBackground(.hidden, for: .windowToolbar)
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .background(WindowTitlebarConfigurator().frame(width: 0, height: 0))
+            .background(SpaceKeyMonitor(onSpace: { playback.togglePlayPause() }).frame(width: 0, height: 0))
+            .background(keyboardShortcuts)
             .navigationTitle("")
-            .frame(minWidth: 900, minHeight: 600)
+            .frame(minWidth: 960, minHeight: 640)
             .task {
                 await loadCatalog()
             }
@@ -144,11 +149,23 @@ struct SpikeView: View {
     }
 
     @ViewBuilder
+    private var keyboardShortcuts: some View {
+        Group {
+            Button("") { Task { await playback.next() } }
+                .keyboardShortcut(.rightArrow, modifiers: .command)
+            Button("") { Task { await playback.previous() } }
+                .keyboardShortcut(.leftArrow, modifiers: .command)
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
     private var toolbarSearchField: some View {
-        let fieldWidth = windowWidth < 1000 ? 480.0 : 560.0
         ToolbarSearchField(
             query: $query,
-            width: fieldWidth,
+            width: 480,
             onSubmit: submitSearch,
             onQueryChange: handleQueryChange
         )
@@ -289,9 +306,69 @@ struct ToolbarSearchField: View {
             }
         }
         .padding(.horizontal, 10)
-        .frame(width: width, height: 34)
+        .frame(width: width, height: 30)
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(1)
+        .background(Color.primary.opacity(0.06), in: Capsule())
+        .overlay(
+            Capsule()
+                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+        )
         .onChange(of: query) { _, newValue in
             onQueryChange(newValue)
+        }
+    }
+}
+
+/// Monitor local único para capturar la tecla Espacio fuera de campos de texto.
+private struct SpaceKeyMonitor: NSViewRepresentable {
+    let onSpace: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onSpace: onSpace)
+    }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        context.coordinator.start()
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        context.coordinator.onSpace = onSpace
+    }
+
+    static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
+        coordinator.stop()
+    }
+
+    final class Coordinator {
+        var onSpace: () -> Void
+        private var monitor: Any?
+
+        init(onSpace: @escaping () -> Void) {
+            self.onSpace = onSpace
+        }
+
+        func start() {
+            guard monitor == nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard event.keyCode == 49, event.modifierFlags.intersection([.command, .control, .option]).isEmpty else {
+                    return event
+                }
+                if let responder = event.window?.firstResponder, responder is NSTextView {
+                    return event
+                }
+                self?.onSpace()
+                return nil
+            }
+        }
+
+        func stop() {
+            if let monitor {
+                NSEvent.removeMonitor(monitor)
+                self.monitor = nil
+            }
         }
     }
 }

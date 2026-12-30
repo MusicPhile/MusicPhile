@@ -4,7 +4,7 @@
 - Cliente nativo de YouTube Music para macOS en Swift y SwiftUI.
 - Estilo visual inspirado en Apple Music.
 - Prioridades en orden: bajo consumo de RAM y CPU, rapidez, reproductor simple (solo reproducir música).
-- Plataforma objetivo inicial: macOS 14 o superior. iOS y Android vienen después; no escribir código para ellas todavía.
+- Plataforma objetivo inicial: macOS 15.6 (Sequoia) o superior. Sin compatibilidad con macOS Monterey. iOS y Android vienen después; no escribir código para ellas todavía.
 - Referencias: BitChord PC (GPL-3.0, solo leer como referencia, no copiar código) y Kaset (Swift nativo, MIT).
 
 ## Idioma
