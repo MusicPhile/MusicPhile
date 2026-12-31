@@ -1,5 +1,6 @@
 import SwiftUI
 import MusicphileCore
+import os
 
 /// Resultados de búsqueda en el área central, siempre sin filtros y en el
 /// orden fijo: Top resultados, Artistas, Álbumes, Canciones y Playlists.
@@ -133,7 +134,9 @@ struct SearchResultsView: View {
             }
             .buttonStyle(.plain)
         case .album:
-            if let browseId = item.browseId {
+            if let browseId = item.browseId,
+               !browseId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               browseId.hasPrefix("MPREb_") {
                 NavigationLink(value: AlbumRoute(browseId: browseId)) {
                     topResultLabel(item)
                 }
@@ -205,6 +208,7 @@ struct SearchResultsView: View {
                     artistCard(artist)
                 }
                 .buttonStyle(.plain)
+                .contentShape(Rectangle())
             } else {
                 artistCard(artist)
             }
@@ -234,7 +238,9 @@ struct SearchResultsView: View {
             items: albums,
             onSeeAll: nil
         ) { album in
-            if let browseId = album.browseId, !browseId.isEmpty {
+            if let browseId = album.browseId,
+               !browseId.isEmpty,
+               browseId.hasPrefix("MPREb_") {
                 NavigationLink(value: AlbumRoute(browseId: browseId)) {
                     mediaCard(title: album.title, subtitle: album.artist, thumbnailURL: album.thumbnailURL)
                         .contentShape(Rectangle())
@@ -243,6 +249,10 @@ struct SearchResultsView: View {
             } else {
                 mediaCard(title: album.title, subtitle: album.artist, thumbnailURL: album.thumbnailURL)
                     .contentShape(Rectangle())
+                    .onAppear {
+                        Logger(subsystem: "com.musicphile", category: "navigation")
+                            .info("Álbum de búsqueda sin browseId MPREb válido: \(album.title, privacy: .public)")
+                    }
             }
         }
     }

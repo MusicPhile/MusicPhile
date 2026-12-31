@@ -67,14 +67,25 @@ struct ArtistAlbumsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 AdaptiveCoverGrid(items: albums) { album in
-                    NavigationLink(value: AlbumRoute(browseId: album.id)) {
+                    if album.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        || !album.id.hasPrefix("MPREb_") {
                         CoverCell(
                             title: album.title,
                             subtitle: album.subtitle ?? "",
                             thumbnailURL: album.thumbnailURL
                         )
+                        .contentShape(Rectangle())
+                    } else {
+                        NavigationLink(value: AlbumRoute(browseId: album.id)) {
+                            CoverCell(
+                                title: album.title,
+                                subtitle: album.subtitle ?? "",
+                                thumbnailURL: album.thumbnailURL
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .padding(24)

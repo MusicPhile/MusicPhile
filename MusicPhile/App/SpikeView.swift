@@ -356,7 +356,8 @@ private struct SpaceKeyMonitor: NSViewRepresentable {
                 guard event.keyCode == 49, event.modifierFlags.intersection([.command, .control, .option]).isEmpty else {
                     return event
                 }
-                if let responder = event.window?.firstResponder, responder is NSTextView {
+                if let responder = event.window?.firstResponder,
+                   responder is NSTextField || responder is NSTextView {
                     return event
                 }
                 self?.onSpace()

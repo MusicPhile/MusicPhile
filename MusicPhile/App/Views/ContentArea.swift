@@ -23,12 +23,12 @@ struct ContentArea: View {
                         .font(.headline)
                     Spacer(minLength: 0)
                 }
+                .padding(.horizontal, 20)
             }
 
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .padding(.horizontal, 20)
         .padding(.top, 16)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -51,7 +51,8 @@ struct ContentArea: View {
         case .songs:
             LibrarySongsView(
                 store: libraryStore,
-                playback: playback
+                playback: playback,
+                playlistStore: playlistStore
             )
         case .albums:
             LibraryAlbumsView(store: libraryStore)

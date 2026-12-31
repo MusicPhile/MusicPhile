@@ -1,5 +1,6 @@
 import SwiftUI
 import MusicphileCore
+import os
 
 /// Pantalla de Inicio: cada sección de `home.json` en una fila horizontal de
 /// carátulas. La carga se hace una sola vez al aparecer la vista.
@@ -80,7 +81,9 @@ private struct HomeSectionRow: View {
                 cell
             }
         case .album:
-            if let browseId = item.browseId, !browseId.isEmpty {
+            if let browseId = item.browseId,
+               !browseId.isEmpty,
+               browseId.hasPrefix("MPREb_") {
                 NavigationLink(value: AlbumRoute(browseId: browseId)) {
                     cell
                         .contentShape(Rectangle())
@@ -89,6 +92,10 @@ private struct HomeSectionRow: View {
             } else {
                 cell
                     .contentShape(Rectangle())
+                    .onAppear {
+                        Logger(subsystem: "com.musicphile", category: "navigation")
+                            .info("Álbum de Inicio sin browseId MPREb válido: \(item.title, privacy: .public)")
+                    }
             }
         case .playlist:
             // Sólo se abre como detalle de playlist cuando trae un browseId

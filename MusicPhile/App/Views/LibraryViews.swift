@@ -1,10 +1,12 @@
 import SwiftUI
 import MusicphileCore
+import os
 
 /// Biblioteca de canciones marcadas con «Me gusta».
 struct LibrarySongsView: View {
     @ObservedObject var store: LibraryStore
     @ObservedObject var playback: PlaybackService
+    @ObservedObject var playlistStore: UserPlaylistStore
 
     var body: some View {
         let liked = store.likedSongs
@@ -31,7 +33,8 @@ struct LibrarySongsView: View {
                     likedTrackIDs: likedTrackIDs,
                     onToggleLike: { track in
                         store.toggleLike(track)
-                    }
+                    },
+                    playlistStore: playlistStore
                 )
                 .padding(.bottom, 12)
             }
@@ -57,7 +60,9 @@ struct LibraryAlbumsView: View {
                         subtitle: album.artist,
                         thumbnailURL: album.thumbnailURL
                     )
-                    if let browseId = album.browseId, !browseId.isEmpty {
+                    if let browseId = album.browseId,
+                       !browseId.isEmpty,
+                       browseId.hasPrefix("MPREb_") {
                         NavigationLink(value: AlbumRoute(browseId: browseId)) {
                             cell
                                 .contentShape(Rectangle())
@@ -78,6 +83,10 @@ struct LibraryAlbumsView: View {
                             }
                         }
                         .contentShape(Rectangle())
+                        .onAppear {
+                            Logger(subsystem: "com.musicphile", category: "navigation")
+                                .info("Álbum de Biblioteca sin browseId MPREb válido: \(album.title, privacy: .public)")
+                        }
                     }
                 }
                 .padding(.bottom, 12)

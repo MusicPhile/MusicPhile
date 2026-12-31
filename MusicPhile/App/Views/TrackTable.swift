@@ -14,6 +14,7 @@ struct TrackTable: View {
     let onAddToQueue: ((Track) -> Void)?
     let likedTrackIDs: Set<String>
     let onToggleLike: ((Track) -> Void)?
+    let playlistStore: UserPlaylistStore?
 
     @State private var selectedIndex: Int?
 
@@ -27,7 +28,8 @@ struct TrackTable: View {
         onPlayNext: ((Track) -> Void)? = nil,
         onAddToQueue: ((Track) -> Void)? = nil,
         likedTrackIDs: Set<String> = [],
-        onToggleLike: ((Track) -> Void)? = nil
+        onToggleLike: ((Track) -> Void)? = nil,
+        playlistStore: UserPlaylistStore? = nil
     ) {
         self.tracks = tracks
         self.albumTitle = albumTitle
@@ -39,6 +41,7 @@ struct TrackTable: View {
         self.onAddToQueue = onAddToQueue
         self.likedTrackIDs = likedTrackIDs
         self.onToggleLike = onToggleLike
+        self.playlistStore = playlistStore
     }
 
     var body: some View {
@@ -125,9 +128,23 @@ struct TrackTable: View {
                     onToggleLike(track)
                 }
             }
-            // TODO: añadir pistas a playlist
-            Button("Añadir a playlist") {}
-                .disabled(true)
+            if let playlistStore, !track.id.isEmpty {
+                Menu("Añadir a playlist") {
+                    ForEach(playlistStore.playlists) { playlist in
+                        Button(playlist.name) {
+                            playlistStore.addTrack(track, to: playlist.id)
+                        }
+                    }
+                    if !playlistStore.playlists.isEmpty {
+                        Divider()
+                    }
+                    Button("Nueva playlist…") {
+                        if let created = playlistStore.createPlaylist(name: "Nueva playlist") {
+                            playlistStore.addTrack(track, to: created.id)
+                        }
+                    }
+                }
+            }
             Button("Reproducir") { onPlay(index, track) }
         }
         .help("Doble clic para reproducir")

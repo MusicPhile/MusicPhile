@@ -182,11 +182,13 @@ struct ArtistDetailView: View {
                 }
             }
         ) { album in
-            if let browseId = album.browseId {
+            if let browseId = album.browseId,
+               !browseId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 NavigationLink(value: AlbumRoute(browseId: browseId)) {
                     albumCard(album)
                 }
                 .buttonStyle(.plain)
+                .contentShape(Rectangle())
             } else {
                 albumCard(album)
             }
@@ -235,6 +237,7 @@ struct ArtistDetailView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             let visibleSongs = Array(artistSongs.prefix(5))
             TrackTable(
@@ -291,11 +294,18 @@ struct ArtistDetailView: View {
                 loadState = .empty
                 return
             }
-            // Guardar el destino de discografía del estante «Álbumes» para el
-            // enlace «Ver todo».
+            // El parser conserva el destino real del botón «Más» en el modelo.
+            albumsBrowseId = artist.albumsBrowseId
+            albumsParams = artist.albumsParams
+
+            // Compatibilidad con respuestas que el parser no haya reconocido.
             if let endpoint = Self.albumsDiscographyEndpoint(from: json) {
-                albumsBrowseId = endpoint.browseId
-                albumsParams = endpoint.params
+                if albumsBrowseId == nil || albumsBrowseId?.isEmpty == true {
+                    albumsBrowseId = endpoint.browseId
+                }
+                if albumsParams == nil || albumsParams?.isEmpty == true {
+                    albumsParams = endpoint.params
+                }
             }
             artistSongs = artist.topSongs
             loadState = .loaded(artist)

@@ -31,6 +31,7 @@ enum SidebarSection: String, Hashable, Identifiable {
 /// Barra lateral plana con las secciones fijas y el pie de usuario.
 struct Sidebar: View {
     @Binding var selection: SidebarSection?
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         VStack(spacing: 0) {
@@ -107,11 +108,4 @@ struct Sidebar: View {
         .help("Abrir Ajustes")
     }
 
-    private func openSettings() {
-        if #available(macOS 13.0, *) {
-            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-        } else {
-            NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
-        }
-    }
 }

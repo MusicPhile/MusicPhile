@@ -151,11 +151,14 @@ enum SearchParser {
             // Artista. Dos casos:
             // - pageType de artista: caso normal.
             // - Sin pageType y con browseId UC...: algunas respuestas no traen pageType.
-            //   Antes esos artistas se descartaban, y por eso la lista se quedaba en 3.
+            // En fixtures sanitizados el browseId puede faltar, pero el pageType
+            // conserva que la fila es un artista; se muestra sin navegación.
             let looksLikeArtist = pageType.contains("ARTIST")
                 || (pageType.isEmpty && browseId?.hasPrefix("UC") == true)
-            if looksLikeArtist, let browseId {
-                return typedItem(id: browseId, kind: .artist, browseId: browseId, renderer: renderer)
+            if looksLikeArtist {
+                let title = extractTitle(from: renderer)
+                let id = browseId ?? "artist-\(title)"
+                return typedItem(id: id, kind: .artist, browseId: browseId, renderer: renderer)
             }
 
             // Canales de usuario, pódcasts y otros tipos sin categoría en la interfaz.

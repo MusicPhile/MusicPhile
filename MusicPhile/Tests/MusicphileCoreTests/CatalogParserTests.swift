@@ -46,7 +46,9 @@ import Foundation
     let url = try #require(Bundle.module.url(forResource: "home", withExtension: "json", subdirectory: "Fixtures"))
     let data = try Data(contentsOf: url)
     let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-    let section = try #require(HomeParser.parse(from: json))
+    let sections = HomeParser.parseAll(from: json)
+    let section = try #require(sections.first)
     #expect(!section.title.isEmpty)
     #expect(!section.items.isEmpty)
+    #expect(!sections.contains { $0.title == "Mixes de canciones" })
 }

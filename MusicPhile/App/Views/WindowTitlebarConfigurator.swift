@@ -24,8 +24,10 @@ private final class TitlebarSeparatorView: NSView {
         let minSize = NSSize(width: 960, height: 640)
         target.contentMinSize = minSize
         target.minSize = minSize
-        target.titlebarAppearsTransparent = true
-        target.titlebarSeparatorStyle = .none
+        if #available(macOS 15.0, *) {
+            target.titlebarAppearsTransparent = true
+            target.titlebarSeparatorStyle = .none
+        }
         for item in target.toolbar?.items ?? []
         where item.itemIdentifier == .toggleSidebar {
             if #available(macOS 15.0, *) {
